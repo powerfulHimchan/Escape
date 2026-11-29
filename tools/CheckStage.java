@@ -45,6 +45,14 @@ public final class CheckStage {
             }
             require(previous==1,"shutter did not close after entry");
         }
+        for (int view : new int[]{0,11,18,19,23,28,30,31,36}) {
+            FloorPlan room=FloorPlan.of(view);
+            FloorPlan.Exit door=view==0 || view==11 || view==18?room.first:room.second;
+            require(door.clearHeight>0 && door.clearWidth>0,"missing door "+view);
+            require(room.travelHeight(door.turnY,door,0)==room.heightAt(door.turnY),"jump on approach");
+            float height=room.travelHeight(door.endY,door,1);
+            require(height<=door.clearHeight*.87f && height*.60f<=door.clearWidth,"traveller exceeds portal "+view);
+        }
         FloorPlan gates=FloorPlan.of(25);
         for (FloorPlan.Exit e : new FloorPlan.Exit[]{gates.first,gates.second}) {
             float t=(174-e.turnY)/(float)(e.endY-e.turnY);

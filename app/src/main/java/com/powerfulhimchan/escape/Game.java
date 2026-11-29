@@ -93,7 +93,7 @@ final class Game {
     private boolean ownsBattery() { return has("battery") && !has("poweredRadio") && !has("poweredLamp"); }
 
     void continueScene() {
-        if ("intro".equals(page()) || "link".equals(page())) {
+        if ("intro".equals(page()) || "link".equals(page()) || "board".equals(page())) {
             put(state, "page", "choice");
         }
     }
@@ -204,8 +204,8 @@ final class Game {
                 if (label.equals("표찰 한 칸에 정차 시각을 쓴다")) time=true;
             }
         }
-        if (sketch) return "표찰에는 승강장까지 꺾어 가는 길이 그려져 있다. 도윤은 종이를 돌려 자기가 걸어온 방향에 맞췄다.";
-        if (time) return "표찰에 적어 둔 00:11은 그대로다. 도윤은 지금 들리는 소리가 그때로부터 얼마나 뒤인지 가늠했다.";
+        if (sketch) return "기록표에는 승강장까지 꺾어 가는 길이 그려져 있다. 도윤은 종이를 돌려 자기가 걸어온 방향에 맞췄다.";
+        if (time) return "기록표에 적어 둔 00:11은 그대로다. 도윤은 지금 들리는 소리가 그때로부터 얼마나 뒤인지 가늠했다.";
         return "";
     }
 
@@ -235,7 +235,7 @@ final class Game {
                 && has("radio") && ownsBattery()) effects += ",poweredRadio";
         if (index == 0 && "supply".equals(beat.optString("mode")) && has("radio")) {
             effects = "battery,poweredRadio,signal";
-            aftermath = "건전지를 밀어 넣자 무전기에서 구두 굽 소리와 짧은 숨소리가 들렸다. 벽 안내판은 켜지지 않았다.";
+            aftermath = "건전지를 밀어 넣자 무전기에서 구두 굽 소리와 짧은 숨소리가 들렸다. 도윤은 무전기를 쥔 채 비품함을 떠나 복도 끝의 기둥까지 걸어갔다.";
         }
         if ("powerRadio".equals(effects)) {
             if (has("radio") && ownsBattery()) {
@@ -290,7 +290,8 @@ final class Game {
 
         } else if (!finalStep) {
             put(state, "step", step() + 1);
-            if (ch.optJSONObject("links").has(String.valueOf(step()))) put(state, "page", "link");
+            if (index==1 && "supply".equals(beat.optString("mode"))) put(state,"page","board");
+            else if (ch.optJSONObject("links").has(String.valueOf(step()))) put(state, "page", "link");
         } else if (currentAct < 5) {
             put(state, "branch", state.optInt("branch") * 2 + index);
             put(state, "act", currentAct + 1);

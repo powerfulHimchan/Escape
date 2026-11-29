@@ -42,7 +42,9 @@ final class StationArt extends View {
         JSONObject data=option.optJSONObject("pickup");
         return data==null?null:new InteractionArt.Pickup(data);
     }
-    void choosePickup(int index) { selected=index<0?null:choices[index]; }
+    void choosePickup(int index) {
+        selected=index<0?null:choices[panel==2 ? 0 : index];
+    }
     private String action = "hold";
     private String minseoAction = "hold", jianAction = "hold";
     private int setting;
@@ -84,14 +86,18 @@ final class StationArt extends View {
         return p;
     }
 
-    private boolean hallEntrance, hallArrival;
+    private final StationSigns signs=new StationSigns();
+    private boolean hallEntrance, lockedHall, beforeReset, afterReset, inspectBoard;
 
-    void hallEntrance(boolean visible, boolean arrival) {
-        hallEntrance = visible;
-        hallArrival = arrival;
+    void storyTransition(boolean hall,boolean locked,boolean leaving,boolean returning,boolean board) {
+        hallEntrance=hall;
+        lockedHall=locked;
+        beforeReset=leaving;
+        afterReset=returning;
+        inspectBoard=board;
     }
 
-    private void drawHallEntrance(Canvas c, float elapsed) {
+    private void drawHallEntrance(Canvas c, boolean latched) {
         // The glass remains across the entire opening when the latch releases.
         prop(c,0x52597886,267,26,158,157);
         prop(c,0x708bafbd,271,34,3,140);
@@ -105,14 +111,8 @@ final class StationArt extends View {
         prop(c,0xff2e3035,354,105,4,21);
         prop(c,0xffc6bba7,355,106,2,18);
         prop(c,0xff322f30,340,32,15,5);
-        boolean latched = hallArrival && elapsed < 1500;
         prop(c,0xffb7afa1,latched ? 341 : 348,33,7,2);
-        prop(c,0xff373638,309,7,53,14);
-        paint.setColor(0xffefcc91);
-        paint.setTypeface(android.graphics.Typeface.MONOSPACE);
-        paint.setTextSize(10);
-        c.drawText("00:16",312,18,paint);
-        prop(c,latched ? 0xffc66d42 : 0xff72ce8e,351,11,6,5);
+        signs.clock(c,308,6,latched?15:16,true,latched);
     }
 
     private boolean officeCup, loweredCup, compareCup, acrossGlass;
@@ -142,7 +142,7 @@ final class StationArt extends View {
 
     void configure(int scene, boolean closeUp, boolean withMinseo, boolean withJian,
                    boolean showRadio, boolean light, boolean showHero) {
-        hallEntrance = hallArrival = false;
+        hallEntrance=lockedHall=beforeReset=afterReset=inspectBoard=false;
         setting = scene;
         panel = -1;
         close = closeUp || scene == 5;
@@ -178,6 +178,7 @@ final class StationArt extends View {
     }
 
     int actionDuration() {
+        if (panel==2 && selected!=null) return 2450;
         if (counterChoice) return 1750;
         if (selected!=null) return 1650;
         return panel==10 || panel==3 && action.equals("runLeft") ? 1900 : ACTION_MS;
@@ -321,7 +322,7 @@ final class StationArt extends View {
 
     private void fixtures(Canvas c, long now, float progress) {
         if (panel == 2) {
-            float glow = started >= 0 && action.equals("insert") ? ease((progress-.78f)/.15f) : 0;
+            float glow = started >= 0 && action.equals("insert") ? ease((progress-.95f)/.05f) : 0;
             c.save();
             c.clipPath(supplyMap);
             c.drawColor(((int)(195*(1-glow)) << 24) | 0x0013171b);
@@ -451,7 +452,7 @@ final class StationArt extends View {
         }
         boolean first=pose.endsWith("Left");
         if (setting==7 && close && panel<0) first=false;
-        if (setting==6 && close && travels(pose)) first=true;
+        if ((setting==6 && close || setting==11) && travels(pose)) first=setting==6 || !close;
         FloorPlan.Exit exit=first?floor.first:floor.second;
         float y=188;
         // Follow through the same opening a fraction of a stride behind the leader.
@@ -460,7 +461,7 @@ final class StationArt extends View {
         float endX=x+(exit.turnX-x)*turn+(exit.endX-exit.turnX)*through;
         float endY=y+(exit.turnY-y)*turn+(exit.endY-exit.turnY)*through;
         boolean left=along<.5f?exit.turnX<x:exit.endX<exit.turnX;
-        float h=floor.heightAt(endY)*(who==1?.94f:.98f);
+        float h=floor.travelHeight(endY,exit,through)*(who==1?.94f:.98f);
         float distance=turn*(float)Math.hypot(exit.turnX-x,exit.turnY-y)
                 +through*(float)Math.hypot(exit.endX-exit.turnX,exit.endY-exit.turnY);
         person(c,who,endX,endY,h,pose,travels(pose)?distance/(floor.standingHeight*.75f):p,left);
@@ -534,6 +535,28 @@ final class StationArt extends View {
         if (action.equals("loadRadio") && t>=CONTACT) interactions.item(c,"radio",restX,restY+4);
     }
 
+    private void supplyAction(Canvas c,float p) {
+        if (p<=.55f) {
+            collect(c,p/.55f);
+            return;
+        }
+        boolean insert=action.equals("insert");
+        float walk=interval(p,.55f,insert?.83f:1);
+        float x=mix(selected.feetX,insert?300:433,walk);
+        float y=mix(selected.feetY,insert?178:163,walk);
+        float h=currentFloor().heightAt(y);
+        if (insert && p>.83f) {
+            float reach=interval(p,.83f,.95f);
+            float gx=mix(x+10,314,reach),gy=mix(y-h*.32f,136,reach);
+            shadow(c,x,y,h);
+            interactions.stand(c,cast,x,y,h,false,gx,gy);
+            if(p<.95f) interactions.item(c,"battery",gx,gy);
+        } else {
+            person(c,0,x,y,h,"walk",walk*(insert?2:4),false);
+            if(insert) interactions.item(c,"battery",x+h*.10f,y-h*.32f);
+        }
+    }
+
     private void counterSequence(Canvas c,float p,boolean acting) {
         FloorPlan floor=currentFloor();
         float x=floor.x,y=floor.y;
@@ -590,15 +613,28 @@ final class StationArt extends View {
         boolean acting=started>=0;
         c.save();
         c.scale(getWidth()/512f,getHeight()/256f);
+        if (inspectBoard) {
+            signs.board(c,unit(elapsed/780f));
+            c.restore();
+            if (elapsed<780) postInvalidateOnAnimation();
+            return;
+        }
         room(c);
+        if (departing || emptyPlatform) {
+            c.save();
+            c.translate(327,76);
+            c.scale(.47f,.47f);
+            signs.clock(c,0,0,11,false,false);
+            c.restore();
+        }
         fixtures(c, now, p);
-        if (hallEntrance) drawHallEntrance(c,elapsed);
+        if (hallEntrance) drawHallEntrance(c,lockedHall && (!acting || p<.58f));
         if (!counterChoice) {
             if (panel==4 && choices[0]!=null) {
                 // Restore bare tile beneath the folded map painted into the kiosk panel.
                 bitmap(c,landings,85,208,22,19,106,207,36,19);
             }
-            looseItems(c,selected==null?0:p);
+            looseItems(c,selected==null?0:panel==2?p/.55f:p);
         }
         if (officeCup) drawOfficeCup(c,loweredCup || compareCup && acting && action.equals("cup") && p>.72f);
         if (acrossGlass) {
@@ -640,6 +676,8 @@ final class StationArt extends View {
         float travelTime = (timedScene || trainPass) && acting && crossingGroup() ? unit(p/.82f) : p;
         FloorPlan floor = currentFloor();
         float x=floor.x, y=floor.y, walk=p;
+        FloorPlan.Exit passage=null;
+        float approach=0;
         String pose="hold";
         boolean left=false;
         int stair=0;
@@ -680,6 +718,8 @@ final class StationArt extends View {
                 float corner=length1/(length1+length2);
                 boolean last=t>=corner;
                 float f=last ? (t-corner)/(1-corner) : t/corner;
+                passage=exit;
+                approach=last?f:0;
                 float ax=last?exit.turnX:x, ay=last?exit.turnY:y;
                 float bx=last?exit.endX:exit.turnX, by=last?exit.endY:exit.turnY;
                 left=bx<ax;
@@ -719,9 +759,10 @@ final class StationArt extends View {
         if(minseo && !acrossGlass) companion(c,1,setting==5?172:309,acting,minseoAction,travelTime);
         if(jian) companion(c,2,164,acting,jianAction,travelTime);
         if(lamp && setting==5){c.save();c.translate(x,y);paint.setColor(0x58ffe1a1);c.drawPath(beam,paint);c.restore();}
-        if (hero && selected!=null && acting) collect(c,p);
+        if (hero && selected!=null && acting && panel==2) supplyAction(c,p);
+        else if (hero && selected!=null && acting) collect(c,p);
         else if (hero) {
-            float h=floor.heightAt(y);
+            float h=passage==null?floor.heightAt(y):floor.travelHeight(y,passage,approach);
             if (stair == 0) person(c,0,x,y,h,pose,walk,left);
             else stairPerson(c,x,y,h,walk,stair,left);
         }
@@ -737,8 +778,10 @@ final class StationArt extends View {
             if (atShutter) shutter(c,door);
             else if (setting==6 || setting==7 || setting==11) timedFixture(c,door);
         }
+        if (acting && beforeReset) c.drawColor(((int)(255*interval(p,.73f,1)))<<24);
+        if (afterReset) c.drawColor(((int)(255*(1-interval(elapsed,0,490))))<<24);
         c.restore();
-        if ((acting && p<1) || hallArrival && elapsed<1550 || compareCup && elapsed<680 || enteringKiosk && elapsed<860 || timing || (departing && elapsed<4100) || (arriving && elapsed<2900))
+        if ((acting && p<1) || afterReset && elapsed<490 || compareCup && elapsed<680 || enteringKiosk && elapsed<860 || timing || (departing && elapsed<4100) || (arriving && elapsed<2900))
             postInvalidateOnAnimation();
         else if(close && setting==9) postInvalidateDelayed(80);
         else if(callLight || atShutter || close && (setting==2 || setting==5)) postInvalidateDelayed(420);

@@ -457,14 +457,22 @@ public final class MainActivity extends Activity {
         art.storyDetails(cup, cup && game.has("cupMeasured") && step<9,
                 cup && choice && step==2, farMinseo);
         boolean hallDoor = route.equals("hall") && step <= 1 && (choice || intro);
-        art.hallEntrance(hallDoor, intro);
+        boolean resetRoute=route.equals("hall") || route.equals("office");
+        boolean board="board".equals(game.page());
+        art.storyTransition(hallDoor, step==0, resetRoute && choice && step==1,
+                resetRoute && step==2 && linkView!=null, board);
         boolean pickupScene=choice && art.pickups(Story.option(game.beat(),0),Story.option(game.beat(),1));
-        if (!hallDoor && !pickupScene && !trainThreshold && !cup && !farMinseo && linkView==null) art.arrivalView(game.state.optInt("departedView", -1));
+        if (!board && !hallDoor && !pickupScene && !trainThreshold && !cup && !farMinseo && linkView==null) art.arrivalView(game.state.optInt("departedView", -1));
         if (start && panel == 4 && !choice) art.enterKiosk(game.has("ran"));
         if (choice && game.has("memoryExit") && game.memoryBeat() != null) {
             showIllustration(R.drawable.ending_exit_memory, "셔터 바깥에서 민서에게 손을 내민 도윤");
         }
         switch (game.page()) {
+            case "board":
+                showText(phase,"불이 켜진 비상 안내판","건전지 덮개가 딸깍 잠겼다. 비품함에서 시작한 불빛이 3번 기둥에서 꺾였다. 기둥을 돌아 벽 뒤로 들어가면 대합실 계단으로 이어진다.", "");
+                bind(left,"안내판을 보고 복도로 나간다",this::continueScene);
+                bind(right,"",null);
+                break;
             case "intro":
                 String opening = current.optString("opening");
                 if (route.equals("hall") && game.has("handprint"))
