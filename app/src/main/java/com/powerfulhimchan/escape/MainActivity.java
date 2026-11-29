@@ -62,9 +62,11 @@ public final class MainActivity extends Activity {
     private Typeface boldFont;
     private TextView brand;
     private View seam;
+    private Button rewind;
     private Button inventory;
     private Button collection;
     private StationArt art;
+    private ImageView illustration;
     private ScrollView scroll;
     private TextView chapter;
     private TextView title;
@@ -91,7 +93,9 @@ public final class MainActivity extends Activity {
             return;
         }
         hasSave = preferences.contains(SAVE);
-        game = new Game(story, preferences.getString(SAVE, ""));
+        boolean debugRewind = (getApplicationInfo().flags
+                & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        game = new Game(story, preferences.getString(SAVE, ""), debugRewind);
         home = savedInstanceState == null || savedInstanceState.getBoolean("home", true);
         buildLayout();
         render();
@@ -266,6 +270,11 @@ public final class MainActivity extends Activity {
         contents.setPadding(0, 0, 0, dp(12));
         scroll.addView(contents, new ScrollView.LayoutParams(-1, -2));
 
+        rewind = button(14, true);
+        rewind.setText("이전 선택으로");
+        rewind.setOnClickListener(v -> rewindChoice());
+        add(contents, rewind, 8);
+
         FrameLayout picture = new FrameLayout(this);
         picture.setBackground(paper(PAPER, BORDER, 3));
         picture.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -274,6 +283,10 @@ public final class MainActivity extends Activity {
         art = new StationArt(this);
         int pictureHeight = (width - dp(48)) / 2;
         picture.addView(art, new FrameLayout.LayoutParams(-1, pictureHeight));
+        illustration = new ImageView(this);
+        illustration.setAdjustViewBounds(true);
+        illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        picture.addView(illustration, new FrameLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams photo = new LinearLayout.LayoutParams(-1, -2);
         photo.setMargins(dp(3), dp(14), dp(3), 0);
         contents.addView(picture, photo);
@@ -365,8 +378,13 @@ public final class MainActivity extends Activity {
 
     private void render() {
         resetVisualClock();
+        illustration.setVisibility(View.GONE);
+        illustration.setImageDrawable(null);
+        art.setVisibility(View.VISIBLE);
         collection.setContentDescription("엔딩 모아보기");
         inventory.setVisibility(home ? View.GONE : View.VISIBLE);
+        rewind.setVisibility(!home && game.canRewind() ? View.VISIBLE : View.GONE);
+        rewind.setEnabled(!moving);
         if (home) {
             art.configure(0, false, false, false, false, false, true);
             showText("선택형 탈출 이야기", getString(R.string.app_name),
@@ -382,6 +400,10 @@ public final class MainActivity extends Activity {
                 bind(left, "이야기 시작", this::newStory);
                 bind(right, "", null);
             }
+            return;
+        }
+        if ("ending".equals(game.page())) {
+            showEnding(game.endingRecord());
             return;
         }
         JSONObject current = game.chapter();
@@ -434,9 +456,14 @@ public final class MainActivity extends Activity {
                 route.equals("trainBoth") || route.equals("dawn"));
         art.storyDetails(cup, cup && game.has("cupMeasured") && step<9,
                 cup && choice && step==2, farMinseo);
+        boolean hallDoor = route.equals("hall") && step <= 1 && (choice || intro);
+        art.hallEntrance(hallDoor, intro);
         boolean pickupScene=choice && art.pickups(Story.option(game.beat(),0),Story.option(game.beat(),1));
-        if (!pickupScene && !trainThreshold && !cup && !farMinseo && linkView==null) art.arrivalView(game.state.optInt("departedView", -1));
+        if (!hallDoor && !pickupScene && !trainThreshold && !cup && !farMinseo && linkView==null) art.arrivalView(game.state.optInt("departedView", -1));
         if (start && panel == 4 && !choice) art.enterKiosk(game.has("ran"));
+        if (choice && game.has("memoryExit") && game.memoryBeat() != null) {
+            showIllustration(R.drawable.ending_exit_memory, "셔터 바깥에서 민서에게 손을 내민 도윤");
+        }
         switch (game.page()) {
             case "intro":
                 String opening = current.optString("opening");
@@ -457,9 +484,6 @@ public final class MainActivity extends Activity {
                 showText(phase,linkView==null?current.optString("name"):linkView.optString("title"),passage,"");
                 bind(left, "계속", this::continueScene);
                 bind(right, "", null);
-                break;
-            case "ending":
-                showEnding(game.endingRecord());
                 break;
             default:
                 showChoice(phase);
@@ -491,7 +515,7 @@ public final class MainActivity extends Activity {
         if (route.equals("hall") && game.step()==2 && game.has("hallWatch"))
             text="출구에서 본 건 00:16이었는데, 기둥 위 시계는 이제 00:11이었다.\n\n"+text;
         if (route.equals("hall") && game.step()==2 && game.has("hallStop"))
-            text="도윤은 정류장 간판의 색을 기억하고 있었다. 이 기둥에서는 바깥이 보이지 않았다.\n\n"+text;
+            text="도윤은 파란 정류장 간판을 기억하고 있었다. 이 기둥에서는 바깥이 보이지 않았다.\n\n"+text;
         if ("power".equals(beat.optString("mode"))) {
             if (game.has("poweredRadio") || game.has("poweredLamp")) {
                 text = "건전지를 넣은 장비의 신호를 확인할 수 있다. 다른 장비 대신 통로에 남은 표시를 살펴볼 수도 있다.";
@@ -523,6 +547,15 @@ public final class MainActivity extends Activity {
         render();
     }
 
+    private void rewindChoice() {
+        if (home || moving || !game.canRewind()) return;
+        handler.removeCallbacks(tick);
+        clockEnd = -1;
+        game.rewindChoice();
+        save();
+        render();
+    }
+
     private void select(int index) {
         if (moving || home || !"choice".equals(game.page())) return;
         if (clockEnd >= 0 && SystemClock.elapsedRealtime() >= clockEnd) index = -1;
@@ -531,6 +564,7 @@ public final class MainActivity extends Activity {
         left.setEnabled(false);
         right.setEnabled(false);
         moving = true;
+        rewind.setEnabled(false);
         JSONObject option = index < 0 ? null : Story.option(game.beat(), index);
         String motion = game.select(index, art.viewId());
         art.choosePickup(index);
@@ -598,8 +632,29 @@ public final class MainActivity extends Activity {
     }
 
     private void newStory() {
+        List<String> ids = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        ids.add("");
+        labels.add("기억 없이 시작한다");
+        for (JSONObject ending : story.endings.values()) {
+            String id = ending.optString("id");
+            JSONArray seen = archive.optJSONArray(id);
+            if (seen == null || seen.length() == 0 || !ending.has("memory")) continue;
+            ids.add(id);
+            labels.add(ending.optString("title") + " · " + ending.optJSONObject("memory").optString("title"));
+        }
+        if (ids.size() == 1) {
+            startStory("");
+            return;
+        }
+        present(new AlertDialog.Builder(this).setTitle("이번 회차에 떠올릴 엔딩의 흔적")
+                .setItems(labels.toArray(new String[0]), (menu, index) -> startStory(ids.get(index)))
+                .setNegativeButton("취소", null));
+    }
+
+    private void startStory(String memory) {
         moving = false;
-        game.restart();
+        game.restartWithMemory(memory);
         home = false;
         save();
         render();
@@ -723,58 +778,25 @@ public final class MainActivity extends Activity {
 
     private void showEnding(JSONObject ending) {
         String category = ending.optString("type");
-        art.configure(ending.optInt("setting"), false, ending.optBoolean("withMinseo"),
-                ending.optBoolean("withJian"), false, game.has("poweredLamp"), true);
-        art.arrivalView(game.state.optInt("departedView", -1));
+        showIllustration(EndingArt.image(ending), ending.optString("title"));
         showText("엔딩" + ("기존".equals(category) ? "" : " · " + category),
                 ending.optString("title"), endingBody(ending), "");
         bind(left, "원하는 막부터 다시 보기", this::chooseAct);
         bind(right, "제목으로", this::goHome);
     }
 
+    private void showIllustration(int image, String description) {
+        art.setVisibility(View.GONE);
+        illustration.setImageResource(image);
+        illustration.setContentDescription(description);
+        illustration.setVisibility(View.VISIBLE);
+    }
+
     private void showArchive() {
-        List<String> ids = new ArrayList<>(story.endings.keySet());
-        CharSequence[] labels = new CharSequence[ids.size()];
-        int count = 0;
-        for (int i = 0; i < ids.size(); i++) {
-            JSONObject base = story.endings.get(ids.get(i));
-            JSONArray seen = archive.optJSONArray(ids.get(i));
-            String category = base.optString("type");
-            String prefix = "기존".equals(category) ? "" : category + " · ";
-            if (seen != null && seen.length() > 0) {
-                count++;
-                labels[i] = prefix + base.optString("title");
-            } else {
-                labels[i] = prefix + "미발견 엔딩";
-            }
-        }
-        present(new AlertDialog.Builder(this).setTitle("엔딩 모아보기  " + count + "/" + ids.size())
-                .setItems(labels, (menu, index) -> {
-                    JSONArray records = archive.optJSONArray(ids.get(index));
-                    if (records != null && records.length() > 0) handler.post(() -> showRecords(records));
-                }).setPositiveButton("닫기", null));
-    }
-
-    private void showRecords(JSONArray records) {
-        JSONObject first = records.optJSONObject(0);
-        if (records.length() == 1) {
-            showArchivedEnding(first);
-            return;
-        }
-        CharSequence[] variants = new CharSequence[records.length()];
-        for (int i = 0; i < variants.length; i++) {
-            variants[i] = (i + 1) + ". " + records.optJSONObject(i).optString("route");
-        }
-        present(new AlertDialog.Builder(this).setTitle(first.optString("title"))
-                .setItems(variants, (menu, index) -> handler.post(() -> showArchivedEnding(records.optJSONObject(index))))
+        EndingGallery gallery = new EndingGallery(this, story, archive, this::endingBody);
+        present(new AlertDialog.Builder(this).setTitle(gallery.title()).setView(gallery)
                 .setPositiveButton("닫기", null));
-    }
-
-    private void showArchivedEnding(JSONObject record) {
-        present(new AlertDialog.Builder(this)
-                .setTitle(record.optString("title"))
-                .setMessage(endingBody(record))
-                .setPositiveButton("닫기", null));
+        gallery.attach(dialog);
     }
 
     private void chooseAct() {

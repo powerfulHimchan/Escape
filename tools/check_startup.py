@@ -115,7 +115,7 @@ def reach_shutter(right_path=False, inspect_train=False):
     return upper
 
 
-adb("install", "-r", "AfterLastTrain-0.7.0.apk")
+adb("install", "-r", "AfterLastTrain-0.8.0.apk")
 upper = reach_shutter(inspect_train=True)
 time.sleep(.35)
 capture("Shutter")
@@ -259,3 +259,26 @@ def ending_cast(branch, button, ending_id, minseo, jian):
 ending_cast(3, "둘을 방송실 쪽으로 안내한다", "broadcast", True, True)
 ending_cast(13, "민서와 정차 기록을 갖고 함께 나간다", "receipt", True, False)
 ending_cast(13, "지금 가진 자료만 들고 먼저 나간다", "receipt", False, False)
+
+# Preserve discoveries across a new story. Touch the same cards a player uses.
+at(5, 3, 8)
+tap("둘을 방송실 쪽으로 안내한다")
+await_state(lambda s: s["page"] == "ending")
+tap("엔딩")
+tap("다음 방송")
+find("목록으로")
+capture("EndingIllustration")
+tap("목록으로")
+find("미발견")
+capture("EndingGallery")
+tap("닫기")
+tap("이전 선택으로")
+await_state(lambda s: s["page"] == "choice" and s["step"] == 8)
+adb("shell", "input", "keyevent", "4")
+tap("새 이야기")
+tap("처음부터")
+tap("다음 방송 · 방송이 켜지기 전")
+tap("계속")
+tap("호출기로 남은 사람에게 신호를 보낸다")
+remembered = await_state(lambda s: s["page"] == "link" and s["step"] == 1)
+assert remembered["flags"]["code"] and remembered["flags"]["signal"]

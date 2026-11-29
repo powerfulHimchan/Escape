@@ -13,19 +13,25 @@ final class Game {
     JSONObject state;
     JSONArray checkpoints;
     private final Story story;
+    private final boolean debugRewind;
+    private JSONArray previousChoices;
 
-    Game(Story story, String saved) {
+    Game(Story story, String saved, boolean debugRewind) {
+        this.debugRewind = debugRewind;
         this.story = story;
         try {
             JSONObject root = new JSONObject(saved);
             state = root.getJSONObject("state");
             checkpoints = root.getJSONArray("checkpoints");
+            previousChoices = debugRewind ? root.optJSONArray("previousChoices") : null;
+            if (debugRewind && previousChoices == null) previousChoices = new JSONArray();
         } catch (JSONException | RuntimeException invalidSave) {
             restart();
         }
     }
 
     void restart() {
+        previousChoices = debugRewind ? new JSONArray() : null;
         state = new JSONObject();
         checkpoints = new JSONArray();
         put(state, "act", 1);
@@ -57,6 +63,7 @@ final class Game {
         JSONObject root = new JSONObject();
         put(root, "state", state);
         put(root, "checkpoints", checkpoints);
+        if (debugRewind) put(root, "previousChoices", previousChoices);
         return root.toString();
     }
 
@@ -64,7 +71,23 @@ final class Game {
     int step() { return state.optInt("step"); }
     String page() { return state.optString("page"); }
     JSONObject chapter() { return story.chapter(act(), state.optInt("branch")); }
-    JSONObject beat() { return Story.beat(chapter(), step()); }
+    void restartWithMemory(String id) {
+        restart();
+        if (story.endings.containsKey(id)) put(state, "memory", id);
+        checkpoint();
+    }
+
+    JSONObject memoryBeat() {
+        if (act() != 1 || step() != 0 || !"choice".equals(page())) return null;
+        JSONObject ending = story.endings.get(state.optString("memory"));
+        if (ending == null) return null;
+        return ending.optJSONObject(has("memoryExit") ? "memoryExit" : "memory");
+    }
+
+    JSONObject beat() {
+        JSONObject memory = memoryBeat();
+        return memory != null ? memory : Story.beat(chapter(), step());
+    }
     String last() { return state.optString("last"); }
     boolean has(String key) { return state.optJSONObject("flags").optBoolean(key); }
     private boolean ownsBattery() { return has("battery") && !has("poweredRadio") && !has("poweredLamp"); }
@@ -86,8 +109,35 @@ final class Game {
     boolean replay(int act) {
         JSONObject snapshot = checkpoints.optJSONObject(act - 1);
         if (snapshot == null) return false;
+        if (debugRewind) previousChoices = new JSONArray();
         state = copy(snapshot);
         for (int i = checkpoints.length() - 1; i >= act; i--) checkpoints.remove(i);
+        return true;
+    }
+
+    boolean canRewind() {
+        return debugRewind && previousChoices.length() > 0;
+    }
+
+    private void rememberChoice() {
+        // The choice log is append-only between rewinds. All snapshots share its prefix.
+        JSONObject snapshot = copy(state);
+        JSONArray log = (JSONArray) snapshot.remove("log");
+        put(snapshot, "logLength", log.length());
+        snapshot.remove("timeLeft");
+        previousChoices.put(snapshot);
+    }
+
+    boolean rewindChoice() {
+        if (!canRewind()) return false;
+        JSONObject snapshot = (JSONObject) previousChoices.remove(previousChoices.length() - 1);
+        JSONArray log = state.optJSONArray("log");
+        int length = snapshot.optInt("logLength");
+        snapshot.remove("logLength");
+        while (log.length() > length) log.remove(log.length() - 1);
+        put(snapshot, "log", log);
+        state = snapshot;
+        while (checkpoints.length() > act()) checkpoints.remove(checkpoints.length() - 1);
         return true;
     }
 
@@ -168,6 +218,7 @@ final class Game {
     }
 
     String select(int index, int view) {
+        if (debugRewind) rememberChoice();
         JSONObject ch = chapter();
         JSONObject beat = beat();
         boolean timeout = index < 0;
@@ -232,7 +283,12 @@ final class Game {
         state.optJSONArray("log").put(entry);
         put(state, "last", aftermath);
         state.remove("timeLeft");
-        if (!finalStep) {
+        if ("memoryExit".equals(effects)) return motion;
+        if (option != null && option.has("ending")) {
+            put(state, "ending", option.optString("ending"));
+            put(state, "page", "ending");
+
+        } else if (!finalStep) {
             put(state, "step", step() + 1);
             if (ch.optJSONObject("links").has(String.valueOf(step()))) put(state, "page", "link");
         } else if (currentAct < 5) {
@@ -268,7 +324,7 @@ final class Game {
         JSONObject record = new JSONObject();
         put(record, "id", ending.optString("id"));
         put(record, "title", ending.optString("title"));
-        put(record, "route", chapter().optString("name"));
+        put(record, "route", has("memoryExit") && act() == 1 ? "셔터 반대편에서" : chapter().optString("name"));
         put(record, "type", ending.optString("type"));
         put(record, "art", ending.optInt("art"));
         put(record, "setting", ending.optInt("setting"));
@@ -283,6 +339,7 @@ final class Game {
                 || "receipt".equals(outcome) && "streetProof".equals(route) && has("finalLeft");
         put(record,"withMinseo",withMinseo);
         put(record,"withJian",three);
+        put(record,"outsideListener",has("outsideListener"));
         if (three && "broadcast".equals(outcome))
             primary="다시 00:11. 민서는 수신기를 지켰고 지안은 방송실 문을 열고 승강장을 살폈다. 새 열차가 다가오자 도윤이 마이크를 켰다.";
         if (withMinseo && "receipt".equals(outcome))
@@ -297,6 +354,10 @@ final class Game {
                 epilogue = option.optString(1);
                 break;
             }
+        }
+        if ("together".equals(outcome) && has("memoryExit") && act() == 1) {
+            variant = "memoryExit";
+            epilogue = "민서가 도윤의 손목을 다시 잡았다. 이번엔 두 사람 사이에 내려올 셔터가 없었다.";
         }
         put(record, "variant", variant);
         put(record, "body", last() + "\n\n" + primary + "\n\n" + epilogue);
