@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
     private Typeface boldFont;
     private TextView brand;
     private View seam;
+    private Button rewind;
     private Button inventory;
     private Button collection;
     private StationArt art;
@@ -91,7 +92,9 @@ public final class MainActivity extends Activity {
             return;
         }
         hasSave = preferences.contains(SAVE);
-        game = new Game(story, preferences.getString(SAVE, ""));
+        boolean debugRewind = (getApplicationInfo().flags
+                & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        game = new Game(story, preferences.getString(SAVE, ""), debugRewind);
         home = savedInstanceState == null || savedInstanceState.getBoolean("home", true);
         buildLayout();
         render();
@@ -266,6 +269,11 @@ public final class MainActivity extends Activity {
         contents.setPadding(0, 0, 0, dp(12));
         scroll.addView(contents, new ScrollView.LayoutParams(-1, -2));
 
+        rewind = button(14, true);
+        rewind.setText("이전 선택으로");
+        rewind.setOnClickListener(v -> rewindChoice());
+        add(contents, rewind, 8);
+
         FrameLayout picture = new FrameLayout(this);
         picture.setBackground(paper(PAPER, BORDER, 3));
         picture.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -367,6 +375,8 @@ public final class MainActivity extends Activity {
         resetVisualClock();
         collection.setContentDescription("엔딩 모아보기");
         inventory.setVisibility(home ? View.GONE : View.VISIBLE);
+        rewind.setVisibility(!home && game.canRewind() ? View.VISIBLE : View.GONE);
+        rewind.setEnabled(!moving);
         if (home) {
             art.configure(0, false, false, false, false, false, true);
             showText("선택형 탈출 이야기", getString(R.string.app_name),
@@ -523,6 +533,15 @@ public final class MainActivity extends Activity {
         render();
     }
 
+    private void rewindChoice() {
+        if (home || moving || !game.canRewind()) return;
+        handler.removeCallbacks(tick);
+        clockEnd = -1;
+        game.rewindChoice();
+        save();
+        render();
+    }
+
     private void select(int index) {
         if (moving || home || !"choice".equals(game.page())) return;
         if (clockEnd >= 0 && SystemClock.elapsedRealtime() >= clockEnd) index = -1;
@@ -531,6 +550,7 @@ public final class MainActivity extends Activity {
         left.setEnabled(false);
         right.setEnabled(false);
         moving = true;
+        rewind.setEnabled(false);
         JSONObject option = index < 0 ? null : Story.option(game.beat(), index);
         String motion = game.select(index, art.viewId());
         art.choosePickup(index);

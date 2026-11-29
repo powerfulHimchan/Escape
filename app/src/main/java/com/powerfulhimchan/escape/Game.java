@@ -13,19 +13,25 @@ final class Game {
     JSONObject state;
     JSONArray checkpoints;
     private final Story story;
+    private final boolean debugRewind;
+    private JSONArray previousChoices;
 
-    Game(Story story, String saved) {
+    Game(Story story, String saved, boolean debugRewind) {
+        this.debugRewind = debugRewind;
         this.story = story;
         try {
             JSONObject root = new JSONObject(saved);
             state = root.getJSONObject("state");
             checkpoints = root.getJSONArray("checkpoints");
+            previousChoices = debugRewind ? root.optJSONArray("previousChoices") : null;
+            if (debugRewind && previousChoices == null) previousChoices = new JSONArray();
         } catch (JSONException | RuntimeException invalidSave) {
             restart();
         }
     }
 
     void restart() {
+        previousChoices = debugRewind ? new JSONArray() : null;
         state = new JSONObject();
         checkpoints = new JSONArray();
         put(state, "act", 1);
@@ -57,6 +63,7 @@ final class Game {
         JSONObject root = new JSONObject();
         put(root, "state", state);
         put(root, "checkpoints", checkpoints);
+        if (debugRewind) put(root, "previousChoices", previousChoices);
         return root.toString();
     }
 
@@ -86,8 +93,35 @@ final class Game {
     boolean replay(int act) {
         JSONObject snapshot = checkpoints.optJSONObject(act - 1);
         if (snapshot == null) return false;
+        if (debugRewind) previousChoices = new JSONArray();
         state = copy(snapshot);
         for (int i = checkpoints.length() - 1; i >= act; i--) checkpoints.remove(i);
+        return true;
+    }
+
+    boolean canRewind() {
+        return debugRewind && previousChoices.length() > 0;
+    }
+
+    private void rememberChoice() {
+        // The choice log is append-only between rewinds. All snapshots share its prefix.
+        JSONObject snapshot = copy(state);
+        JSONArray log = (JSONArray) snapshot.remove("log");
+        put(snapshot, "logLength", log.length());
+        snapshot.remove("timeLeft");
+        previousChoices.put(snapshot);
+    }
+
+    boolean rewindChoice() {
+        if (!canRewind()) return false;
+        JSONObject snapshot = (JSONObject) previousChoices.remove(previousChoices.length() - 1);
+        JSONArray log = state.optJSONArray("log");
+        int length = snapshot.optInt("logLength");
+        snapshot.remove("logLength");
+        while (log.length() > length) log.remove(log.length() - 1);
+        put(snapshot, "log", log);
+        state = snapshot;
+        while (checkpoints.length() > act()) checkpoints.remove(checkpoints.length() - 1);
         return true;
     }
 
@@ -168,6 +202,7 @@ final class Game {
     }
 
     String select(int index, int view) {
+        if (debugRewind) rememberChoice();
         JSONObject ch = chapter();
         JSONObject beat = beat();
         boolean timeout = index < 0;
