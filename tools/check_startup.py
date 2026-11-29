@@ -115,7 +115,7 @@ def reach_shutter(right_path=False, inspect_train=False):
     return upper
 
 
-adb("install", "-r", "AfterLastTrain-0.8.0.apk")
+adb("install", "-r", "AfterLastTrain-0.8.1.apk")
 upper = reach_shutter(inspect_train=True)
 time.sleep(.35)
 capture("Shutter")
@@ -203,13 +203,37 @@ def visible_text():
     return " ".join(node.get("text", "") for node in ui_tree().iter("node"))
 
 
+at(1, 0, 4)
+tap("안내판에 넣어 숨은 통로를 확인한다")
+assert await_state(lambda s: s["page"] == "board")["flags"]["readBoard"]
+find("불이 켜진 비상 안내판")
+capture("LitRouteBoard")
+tap("안내판을 보고 복도로 나간다")
+find("기둥에서 갈라지는 길")
+assert "약도에서 본 3번 기둥" in visible_text()
+at(1, 0, 4)
+tap("건전지를 챙겨 둔다")
+assert await_state(lambda s: s["step"] == 5)["page"] == "choice"
+find("기둥에서 갈라지는 길")
+assert "비품함을 등지고 복도를 따라가자" in visible_text()
+
+at(2, 1, 0)
+tap("문이 잠금 해제되는 시각을 확인한다")
+await_state(lambda s: s["step"] == 1 and "timeLeft" in s)
+adb("shell", "input", "tap", *lower_button)
+returned = await_state(lambda s: s["step"] == 2)
+assert returned["flags"].get("hallWatch") and returned["flags"].get("proofTime")
+find("다시 00:11, 처음 내린 승강장")
+assert "막차가 떠난 순간으로 되돌아와 있었다" in visible_text()
+capture("HallReturn")
+
 at(2, 0, 1)
 # The upper choice always occupies the same footer slot. Avoid an accessibility
 # dump during this nine-second decision, as in the shutter timing test above.
 adb("shell", "input", "tap", *upper)
 picked = await_state(lambda state: state["step"] == 2)
 assert picked["log"][-1]["label"] == "안내도를 들고 간다", picked
-find("처음 내렸던 승강장")
+find("다시 00:11, 처음 내린 승강장")
 passage = visible_text()
 assert "안주머니" in passage, passage
 capture("PlatformReset")
@@ -236,15 +260,15 @@ def action_frame(act, branch, step, label, name, delay, button=None):
     chosen = await_state(lambda state: state["step"] == step+1)
     assert chosen["log"][-1]["label"] == label, chosen
 
-action_frame(2,0,5,"표찰 한 칸에 위치를 그린다","TagSketch",.67)
-action_frame(2,0,5,"표찰 한 칸에 정차 시각을 쓴다","TagTime",.67)
+action_frame(2,0,5,"기록표에 지금 위치를 그린다","TagSketch",.67)
+action_frame(2,0,5,"기록표에 막차가 멈춘 시각을 적는다","TagTime",.67)
 action_frame(1,0,2,"왼쪽으로 빠지며 안내도를 줍는다","FloorMap",1.01)
 action_frame(2,0,1,"안내도를 들고 간다","DeskMap",1.01,upper)
 
 # Read a 0.5 save with only its original choice label to recover the surviving note.
 at(3, 0, 4, log=[{"act": 2, "label": "표찰 한 칸에 정차 시각을 쓴다"}])
 passage = visible_text()
-assert "표찰에 적어 둔 00:11" in passage, passage
+assert "기록표에 적어 둔 00:11" in passage, passage
 
 def ending_cast(branch, button, ending_id, minseo, jian):
     at(5, branch, 8)
