@@ -71,7 +71,23 @@ final class Game {
     int step() { return state.optInt("step"); }
     String page() { return state.optString("page"); }
     JSONObject chapter() { return story.chapter(act(), state.optInt("branch")); }
-    JSONObject beat() { return Story.beat(chapter(), step()); }
+    void restartWithMemory(String id) {
+        restart();
+        if (story.endings.containsKey(id)) put(state, "memory", id);
+        checkpoint();
+    }
+
+    JSONObject memoryBeat() {
+        if (act() != 1 || step() != 0 || !"choice".equals(page())) return null;
+        JSONObject ending = story.endings.get(state.optString("memory"));
+        if (ending == null) return null;
+        return ending.optJSONObject(has("memoryExit") ? "memoryExit" : "memory");
+    }
+
+    JSONObject beat() {
+        JSONObject memory = memoryBeat();
+        return memory != null ? memory : Story.beat(chapter(), step());
+    }
     String last() { return state.optString("last"); }
     boolean has(String key) { return state.optJSONObject("flags").optBoolean(key); }
     private boolean ownsBattery() { return has("battery") && !has("poweredRadio") && !has("poweredLamp"); }
@@ -267,7 +283,12 @@ final class Game {
         state.optJSONArray("log").put(entry);
         put(state, "last", aftermath);
         state.remove("timeLeft");
-        if (!finalStep) {
+        if ("memoryExit".equals(effects)) return motion;
+        if (option != null && option.has("ending")) {
+            put(state, "ending", option.optString("ending"));
+            put(state, "page", "ending");
+
+        } else if (!finalStep) {
             put(state, "step", step() + 1);
             if (ch.optJSONObject("links").has(String.valueOf(step()))) put(state, "page", "link");
         } else if (currentAct < 5) {
@@ -303,7 +324,7 @@ final class Game {
         JSONObject record = new JSONObject();
         put(record, "id", ending.optString("id"));
         put(record, "title", ending.optString("title"));
-        put(record, "route", chapter().optString("name"));
+        put(record, "route", has("memoryExit") && act() == 1 ? "셔터 반대편에서" : chapter().optString("name"));
         put(record, "type", ending.optString("type"));
         put(record, "art", ending.optInt("art"));
         put(record, "setting", ending.optInt("setting"));
@@ -318,6 +339,7 @@ final class Game {
                 || "receipt".equals(outcome) && "streetProof".equals(route) && has("finalLeft");
         put(record,"withMinseo",withMinseo);
         put(record,"withJian",three);
+        put(record,"outsideListener",has("outsideListener"));
         if (three && "broadcast".equals(outcome))
             primary="다시 00:11. 민서는 수신기를 지켰고 지안은 방송실 문을 열고 승강장을 살폈다. 새 열차가 다가오자 도윤이 마이크를 켰다.";
         if (withMinseo && "receipt".equals(outcome))
@@ -332,6 +354,10 @@ final class Game {
                 epilogue = option.optString(1);
                 break;
             }
+        }
+        if ("together".equals(outcome) && has("memoryExit") && act() == 1) {
+            variant = "memoryExit";
+            epilogue = "민서가 도윤의 손목을 다시 잡았다. 이번엔 두 사람 사이에 내려올 셔터가 없었다.";
         }
         put(record, "variant", variant);
         put(record, "body", last() + "\n\n" + primary + "\n\n" + epilogue);

@@ -84,6 +84,37 @@ final class StationArt extends View {
         return p;
     }
 
+    private boolean hallEntrance, hallArrival;
+
+    void hallEntrance(boolean visible, boolean arrival) {
+        hallEntrance = visible;
+        hallArrival = arrival;
+    }
+
+    private void drawHallEntrance(Canvas c, float elapsed) {
+        // The glass remains across the entire opening when the latch releases.
+        prop(c,0x52597886,267,26,158,157);
+        prop(c,0x708bafbd,271,34,3,140);
+        prop(c,0x708bafbd,350,34,3,140);
+        prop(c,0xff3b3c42,343,26,4,157);
+        prop(c,0xff87827e,347,26,2,157);
+        prop(c,0xff504e50,267,111,158,3);
+        prop(c,0xffb3aaa0,267,111,158,1);
+        prop(c,0xff2e3035,335,105,4,21);
+        prop(c,0xffc6bba7,336,106,2,18);
+        prop(c,0xff2e3035,354,105,4,21);
+        prop(c,0xffc6bba7,355,106,2,18);
+        prop(c,0xff322f30,340,32,15,5);
+        boolean latched = hallArrival && elapsed < 1500;
+        prop(c,0xffb7afa1,latched ? 341 : 348,33,7,2);
+        prop(c,0xff373638,309,7,53,14);
+        paint.setColor(0xffefcc91);
+        paint.setTypeface(android.graphics.Typeface.MONOSPACE);
+        paint.setTextSize(10);
+        c.drawText("00:16",312,18,paint);
+        prop(c,latched ? 0xffc66d42 : 0xff72ce8e,351,11,6,5);
+    }
+
     private boolean officeCup, loweredCup, compareCup, acrossGlass;
 
     void storyDetails(boolean cup,boolean lowered,boolean compare,boolean distant) {
@@ -111,6 +142,7 @@ final class StationArt extends View {
 
     void configure(int scene, boolean closeUp, boolean withMinseo, boolean withJian,
                    boolean showRadio, boolean light, boolean showHero) {
+        hallEntrance = hallArrival = false;
         setting = scene;
         panel = -1;
         close = closeUp || scene == 5;
@@ -560,6 +592,7 @@ final class StationArt extends View {
         c.scale(getWidth()/512f,getHeight()/256f);
         room(c);
         fixtures(c, now, p);
+        if (hallEntrance) drawHallEntrance(c,elapsed);
         if (!counterChoice) {
             if (panel==4 && choices[0]!=null) {
                 // Restore bare tile beneath the folded map painted into the kiosk panel.
@@ -587,7 +620,7 @@ final class StationArt extends View {
             timedFixture(c,door);
         }
         if (timedScene && !atShutter && !emptyPlatform) {
-            if (close && panel < 0) timedFixture(c,door);
+            if (close && panel < 0 && !hallEntrance) timedFixture(c,door);
             else c.drawColor(((int)(closed*47) << 24) | 0x000a1020);
         }
         if((callLight && panel < 4) || atShutter) {
@@ -705,7 +738,7 @@ final class StationArt extends View {
             else if (setting==6 || setting==7 || setting==11) timedFixture(c,door);
         }
         c.restore();
-        if ((acting && p<1) || compareCup && elapsed<680 || enteringKiosk && elapsed<860 || timing || (departing && elapsed<4100) || (arriving && elapsed<2900))
+        if ((acting && p<1) || hallArrival && elapsed<1550 || compareCup && elapsed<680 || enteringKiosk && elapsed<860 || timing || (departing && elapsed<4100) || (arriving && elapsed<2900))
             postInvalidateOnAnimation();
         else if(close && setting==9) postInvalidateDelayed(80);
         else if(callLight || atShutter || close && (setting==2 || setting==5)) postInvalidateDelayed(420);
