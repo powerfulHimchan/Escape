@@ -133,7 +133,7 @@ def reach_shutter(right_path=False, inspect_train=False):
 
 adb("install", "-r", "AfterLastTrain-0.9.0.apk")
 adb("install","-r","app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")
-engine = adb("shell","am","instrument","-w","com.powerfulhimchan.escape.test/com.powerfulhimchan.escape.SceneChecks").decode()
+engine = adb("shell","am","instrument","-w","-r","com.powerfulhimchan.escape.test/com.powerfulhimchan.escape.SceneChecks").decode()
 assert "INSTRUMENTATION_CODE: -1" in engine and "11 memories" in engine, engine
 print(engine, flush=True)
 upper = reach_shutter(inspect_train=True)
