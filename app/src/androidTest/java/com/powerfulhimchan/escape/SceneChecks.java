@@ -58,6 +58,15 @@ public final class SceneChecks extends Instrumentation {
         int view=beat.getInt("setting");
         String key=chapter.getString("key")+"/"+step+"/"+option;
         g.select(option,view,0);
+        if(chapter.optString("key").equals("voice") && step==1) {
+            JSONObject result=g.currentShot();
+            require(result!=null && result.optBoolean("glass")== (option==0) &&
+                    result.optInt("cast")==0,key+" glass corridor cast");
+        }
+        if(chapter.optString("key").equals("start") && step==3)
+            require(g.currentShot().optInt("view")==35,key+" missing upper landing");
+        if(chapter.optString("key").equals("office") && step==1 && option==0)
+            require(g.state.getJSONObject("itemOrigins").getJSONObject("map").getInt("x")==196,key+" map origin");
         boolean board=g.page().equals("board");
         if (step+1<chapter.getJSONArray("beats").length() && !board &&
                 view!=Story.beat(chapter,step+1).getInt("setting"))
