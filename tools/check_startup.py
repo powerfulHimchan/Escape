@@ -83,14 +83,18 @@ def reach_shutter(right_path=False, inspect_train=False):
     find("이야기 시작")
     capture("Title")
     tap("이야기 시작")
+    find("멈춰 선 막차")
+    tap("계속")
+    find("막차가 떠난 승강장")
     if inspect_train:
         departing = art_pixels()
         capture("Departing")
         time.sleep(3.8)
         assert art_pixels() != departing, "Station did not change as the train left"
-    find("노선도에 없는 역")
+    tap("계속")
+    find("빈 창구")
     if inspect_train:
-        capture("Platform")
+        capture("LitBooth")
     tap("계속")
     # Both scenes use the same two footer buttons. Locate the upper button
     # before the clock starts so a slow accessibility dump cannot consume it.
@@ -107,6 +111,18 @@ def reach_shutter(right_path=False, inspect_train=False):
     arrived = await_state(lambda state: state["step"] == 1 and state["page"] == "link")
     assert "timeLeft" not in arrived
     assert arrived["flags"].get("zeroCount" if right_path else "handprint")
+    find("정차 기록" if right_path else "마지막 손자국")
+    assert "timeLeft" not in saved_state()
+    capture("StopRecord" if right_path else "Handprint")
+    if right_path:
+        adb("shell","am","force-stop",PACKAGE)
+        adb("shell","am","start","-W","-n",PACKAGE+"/.MainActivity")
+        tap("이어하기")
+        find("정차 기록")
+        assert len(saved_state()["log"]) == 1
+    tap("계속")
+    find("모퉁이 너머의 안내 카운터")
+    assert "하차 인원 0명" not in " ".join(n.get("text","") for n in ui_tree().iter("node"))
     a, b, c, d = find("계속")
     global shutter_start
     shutter_start = time.monotonic()
@@ -115,7 +131,11 @@ def reach_shutter(right_path=False, inspect_train=False):
     return upper
 
 
-adb("install", "-r", "AfterLastTrain-0.8.1.apk")
+adb("install", "-r", "AfterLastTrain-0.9.0.apk")
+adb("install","-r","app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")
+engine = adb("shell","am","instrument","-w","com.powerfulhimchan.escape.test/com.powerfulhimchan.escape.SceneChecks").decode()
+assert "INSTRUMENTATION_CODE: -1" in engine and "11 memories" in engine, engine
+print(engine, flush=True)
 upper = reach_shutter(inspect_train=True)
 time.sleep(.35)
 capture("Shutter")
@@ -154,6 +174,7 @@ adb("shell", "pidof", PACKAGE)
 
 time.sleep(1.5)
 find("계속")
+tap("계속")
 capture("UpperKiosk")
 
 # Start at the old staircase fork through a regular saved game. Both choices
@@ -214,15 +235,20 @@ assert "약도에서 본 3번 기둥" in visible_text()
 at(1, 0, 4)
 tap("건전지를 챙겨 둔다")
 assert await_state(lambda s: s["step"] == 5)["page"] == "choice"
+find("비품함을 떠나며")
+tap("계속")
 find("기둥에서 갈라지는 길")
-assert "비품함을 등지고 복도를 따라가자" in visible_text()
+assert "비품함을 떠나 복도 끝까지" in visible_text()
 
 at(2, 1, 0)
 tap("문이 잠금 해제되는 시각을 확인한다")
+find("정류장의 소리")
+tap("계속")
 await_state(lambda s: s["step"] == 1 and "timeLeft" in s)
 adb("shell", "input", "tap", *lower_button)
 returned = await_state(lambda s: s["step"] == 2)
 assert returned["flags"].get("hallWatch") and returned["flags"].get("proofTime")
+tap("계속")
 find("다시 00:11, 처음 내린 승강장")
 assert "막차가 떠난 순간으로 되돌아와 있었다" in visible_text()
 capture("HallReturn")
@@ -233,6 +259,7 @@ at(2, 0, 1)
 adb("shell", "input", "tap", *upper)
 picked = await_state(lambda state: state["step"] == 2)
 assert picked["log"][-1]["label"] == "안내도를 들고 간다", picked
+tap("계속")
 find("다시 00:11, 처음 내린 승강장")
 passage = visible_text()
 assert "안주머니" in passage, passage
@@ -275,6 +302,9 @@ def ending_cast(branch, button, ending_id, minseo, jian):
     tap(button)
     state = await_state(lambda s: s["page"] == "ending")
     assert state["ending"] == ending_id
+    for _ in state["shots"]:
+        tap("계속")
+    find("원하는 막부터 다시 보기")
     prefs = ET.fromstring(adb("shell", "run-as", PACKAGE, "cat", "shared_prefs/escape.xml"))
     archives = [json.loads(n.text) for n in prefs.findall("string") if n.get("name") != "story.save"]
     record = next(a[ending_id][-1] for a in archives if ending_id in a)
@@ -288,6 +318,8 @@ ending_cast(13, "지금 가진 자료만 들고 먼저 나간다", "receipt", Fa
 at(5, 3, 8)
 tap("둘을 방송실 쪽으로 안내한다")
 await_state(lambda s: s["page"] == "ending")
+tap("계속")
+find("원하는 막부터 다시 보기")
 tap("엔딩")
 tap("다음 방송")
 find("목록으로")
@@ -302,7 +334,9 @@ adb("shell", "input", "keyevent", "4")
 tap("새 이야기")
 tap("처음부터")
 tap("다음 방송 · 방송이 켜지기 전")
-tap("계속")
+for heading in ["멈춰 선 막차","막차가 떠난 승강장","빈 창구"]:
+    find(heading)
+    tap("계속")
 tap("호출기로 남은 사람에게 신호를 보낸다")
 remembered = await_state(lambda s: s["page"] == "link" and s["step"] == 1)
 assert remembered["flags"]["code"] and remembered["flags"]["signal"]

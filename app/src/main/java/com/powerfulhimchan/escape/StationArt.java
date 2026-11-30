@@ -87,12 +87,11 @@ final class StationArt extends View {
     }
 
     private final StationSigns signs=new StationSigns();
-    private boolean hallEntrance, lockedHall, beforeReset, afterReset, inspectBoard;
+    private boolean hallEntrance, lockedHall, afterReset, inspectBoard;
 
-    void storyTransition(boolean hall,boolean locked,boolean leaving,boolean returning,boolean board) {
+    void storyTransition(boolean hall,boolean locked,boolean returning,boolean board) {
         hallEntrance=hall;
         lockedHall=locked;
-        beforeReset=leaving;
         afterReset=returning;
         inspectBoard=board;
     }
@@ -140,9 +139,31 @@ final class StationArt extends View {
         prop(c,0xffb3b6a5,109,164,4,2);
     }
 
+    private String shotFocus="";
+    int castMask() { return (minseo?1:0) | (jian?2:0); }
+    void showShot(JSONObject shot,boolean lampOn) {
+        int view=shot.optInt("view"),cast=shot.optInt("cast");
+        String focus=shot.optString("focus");
+        boolean shutter="shutterClosed".equals(focus);
+        boolean detail=view>=12 && view<24;
+        int scene=view<24 ? view%12 : 0;
+        boolean clue=focus.equals("record") || focus.equals("print") || focus.equals("desk");
+        configure(scene,detail,(cast&1)!=0,(cast&2)!=0,false,lampOn,!clue && !focus.equals("inside"));
+        close=detail;
+        panel=shutter?1:view>=25?view-25:-1;
+        if (focus.equals("upperStairs")) panel=10;
+        departing=focus.equals("departure");
+        emptyPlatform=view==24;
+        hallEntrance=shot.optBoolean("hall");
+        acrossGlass=shot.optBoolean("glass");
+        officeCup=scene==2 && detail;
+        shotFocus=focus;
+    }
+
     void configure(int scene, boolean closeUp, boolean withMinseo, boolean withJian,
                    boolean showRadio, boolean light, boolean showHero) {
-        hallEntrance=lockedHall=beforeReset=afterReset=inspectBoard=false;
+        shotFocus="";
+        hallEntrance=lockedHall=afterReset=inspectBoard=false;
         setting = scene;
         panel = -1;
         close = closeUp || scene == 5;
@@ -619,7 +640,19 @@ final class StationArt extends View {
             if (elapsed<780) postInvalidateOnAnimation();
             return;
         }
+        boolean record=shotFocus.equals("record");
+        boolean handprint=shotFocus.equals("print");
+        boolean desk=shotFocus.equals("desk");
+        if (record || handprint || desk) {
+            int width=record?83:desk?124:139;
+            c.scale(512f/width,512f/width);
+            c.translate(record?-375:desk?-196:-14,record?-63:desk?-65:-81);
+        }
         room(c);
+        if (panel==0) signs.booth(c);
+        if (record) signs.gateRecord(c,elapsed);
+        if (shotFocus.equals("shutterClosed")) shutter(c,1);
+        if (departing) signs.distantLamp(c);
         if (departing || emptyPlatform) {
             c.save();
             c.translate(327,76);
@@ -778,10 +811,11 @@ final class StationArt extends View {
             if (atShutter) shutter(c,door);
             else if (setting==6 || setting==7 || setting==11) timedFixture(c,door);
         }
-        if (acting && beforeReset) c.drawColor(((int)(255*interval(p,.73f,1)))<<24);
+        boolean blackout=shotFocus.equals("blackout");
+        if (blackout) c.drawColor(((int)(232*interval(elapsed,900,1650)))<<24);
         if (afterReset) c.drawColor(((int)(255*(1-interval(elapsed,0,490))))<<24);
         c.restore();
-        if ((acting && p<1) || afterReset && elapsed<490 || compareCup && elapsed<680 || enteringKiosk && elapsed<860 || timing || (departing && elapsed<4100) || (arriving && elapsed<2900))
+        if ((blackout && elapsed<1650) || (record && elapsed<3500) || (acting && p<1) || afterReset && elapsed<490 || compareCup && elapsed<680 || enteringKiosk && elapsed<860 || timing || (departing && elapsed<4100) || (arriving && elapsed<2900))
             postInvalidateOnAnimation();
         else if(close && setting==9) postInvalidateDelayed(80);
         else if(callLight || atShutter || close && (setting==2 || setting==5)) postInvalidateDelayed(420);

@@ -27,6 +27,52 @@ final class StationSigns {
         paint.setTextSize(size);
         c.drawText(text,x,y,paint);
     }
+    private final android.graphics.RadialGradient boothGlow=new android.graphics.RadialGradient(
+            261,104,24,new int[]{0x99ffc46d,0x44e79a40,0x00e79a40},null,android.graphics.Shader.TileMode.CLAMP);
+    private final android.graphics.Matrix signPlane=new android.graphics.Matrix();
+
+    StationSigns() {
+        signPlane.setPolyToPoly(new float[]{0,0,110,0,110,65,0,65},0,
+                new float[]{399,67,437,80,437,103,399,90},0,4);
+    }
+
+    void booth(Canvas c) {
+        c.save();
+        c.clipRect(237,77,274,113);
+        paint.setColor(0xffffffff);
+        paint.setShader(boothGlow);
+        c.drawCircle(261,104,24,paint);
+        paint.setShader(null);
+        // The empty chair catches the lamp on its top edge.
+        rect(c,242,101,251,108,0xff49382e);
+        rect(c,242,101,251,102,0xffae8357);
+        rect(c,243,108,245,113,0xff554137);
+        rect(c,248,108,250,113,0xff554137);
+        line(c,262,110,262,99,0xffb29363,1.4f);
+        rect(c,258,110,266,112,0xff86623f);
+        rect(c,258,97,266,99,0xffb78a4b);
+        rect(c,256,99,268,101,0xffffd996);
+        rect(c,258,101,266,102,0xffffe6af);
+        c.restore();
+    }
+
+    void distantLamp(Canvas c) {
+        rect(c,449,116,455,119,0x77e7a354);
+        rect(c,450,116,453,118,0xffffd28b);
+    }
+
+    void gateRecord(Canvas c,float elapsed) {
+        c.save();
+        c.concat(signPlane);
+        rect(c,0,0,110,65,0xff302824);
+        rect(c,2,2,108,63,0xff211e1d);
+        if (elapsed<3200) {
+            label(c,"00:11 정차",8,26,20,LIGHT);
+            label(c,"하차 인원 0명",8,51,17,LIGHT);
+        }
+        c.restore();
+    }
+
     void board(Canvas c,float progress) {
         c.drawColor(0xff302e30);
         rect(c,8,6,504,250,0xff726252);
