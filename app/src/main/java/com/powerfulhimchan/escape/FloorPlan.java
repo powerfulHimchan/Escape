@@ -78,7 +78,7 @@ final class FloorPlan {
         // Upper kiosk, speaker, pillar junction, view down to the lower mezzanine.
         floor(249,228,126,0.55f,via(121,217,98,171),via(391,194,433,152)),
         floor(228,228,122,0.54f,via(130,204,173,177),door(339,195,401,188,89,49)),
-        floor(223,234,122,0.55f,via(139,216,162,168),door(330,228,410,187,90,48)),
+        floor(223,234,122,0.55f,via(139,216,162,168),door(330,228,442,199,90,48)),
         floor(363,215,117,0.48f,down(333,200,227,174),down(303,211,184,181)),
         // Maintenance walkway, far platform, switchback landing and service hall.
         floor(422,219,118,0.52f,via(409,193,430,151),via(427,181,447,138)),

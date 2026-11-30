@@ -56,6 +56,16 @@ final class StationSigns {
         c.restore();
     }
 
+    void pillarAndSpeaker(Canvas c) {
+        c.save();
+        c.translate(273,85);
+        c.skew(0,-.20f);
+        label(c,"3",7,19,17,BRASS);
+        c.restore();
+        rect(c,445,121,456,131,0xff484047);
+        for (int y=123;y<=128;y+=2) line(c,447,y,454,y+2,0xff272831,1);
+    }
+
     void distantLamp(Canvas c) {
         rect(c,449,116,455,119,0x77e7a354);
         rect(c,450,116,453,118,0xffffd28b);
