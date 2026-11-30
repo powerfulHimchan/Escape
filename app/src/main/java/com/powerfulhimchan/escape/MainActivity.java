@@ -452,7 +452,7 @@ public final class MainActivity extends Activity {
             else if (step == 2) panel = 4;
             else if (step == 3) panel = 5;
             else if (step == 5) panel = 6;
-            else if (step == 6) panel = game.has("junction") ? 5 : 11;
+            else if (step == 6) panel = game.has("speaker") ? 6 : 5;
             else if (step == 7) panel = 3;
         }
         if (scene == 8 && (route.equals("oldstairs") || route.equals("climb"))) {
@@ -478,6 +478,8 @@ public final class MainActivity extends Activity {
                 resetRoute && step==2 && linkView!=null, board);
         boolean pickupScene=choice && art.pickups(Story.option(game.beat(),0),Story.option(game.beat(),1));
         if (!board && !hallDoor && !pickupScene && !trainThreshold && !cup && !farMinseo && linkView==null) art.arrivalView(game.state.optInt("departedView", -1));
+        if (start && step==6 && game.has("speaker")) art.focusOn("pillarCover");
+        if (intro && route.equals("office")) art.focusOn("officeThreshold");
         if (start && panel == 4 && !choice) art.enterKiosk(game.has("ran"));
         if (choice && game.has("memoryExit") && game.memoryBeat() != null) {
             showIllustration(R.drawable.ending_exit_memory, "셔터 바깥에서 민서에게 손을 내민 도윤");

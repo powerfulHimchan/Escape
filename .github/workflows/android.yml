@@ -32,8 +32,8 @@ jobs:
           javac -d "$RUNNER_TEMP/stage-check" "$stage/FloorPlan.java" "$stage/ShutterPass.java" tools/CheckStage.java
           java -cp "$RUNNER_TEMP/stage-check" com.powerfulhimchan.escape.CheckStage
           gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
-          cp app/build/outputs/apk/debug/app-debug.apk AfterLastTrain-0.9.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose AfterLastTrain-0.9.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk AfterLastTrain-0.9.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose AfterLastTrain-0.9.1.apk
       - name: Enable emulator acceleration
         run: sudo chmod a+rw /dev/kvm
       - uses: ReactiveCircus/android-emulator-runner@v2
@@ -46,9 +46,9 @@ jobs:
           script: python3 tools/check_startup.py
       - uses: actions/upload-artifact@v4
         with:
-          name: AfterLastTrain-0.9.0
+          name: AfterLastTrain-0.9.1
           path: |
-            AfterLastTrain-0.9.0.apk
+            AfterLastTrain-0.9.1.apk
             Escape-*.png
           if-no-files-found: error
   publish:
@@ -60,15 +60,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: AfterLastTrain-0.9.0
+          name: AfterLastTrain-0.9.1
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
-          if gh release view v0.9.0 --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload v0.9.0 AfterLastTrain-0.9.0.apk Escape-*.png --repo "$REPO" --clobber
+          if gh release view v0.9.1 --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload v0.9.1 AfterLastTrain-0.9.1.apk Escape-*.png --repo "$REPO" --clobber
           else
-            gh release create v0.9.0 AfterLastTrain-0.9.0.apk Escape-*.png --repo "$REPO" --target "$SHA" --title '막차가 떠난 뒤 0.9.0' --notes '창구 탁상등, 현장에서 확인하는 선택 결과, 장소별 장면 전환과 엔딩 시간 분리.'
+            gh release create v0.9.1 AfterLastTrain-0.9.1.apk Escape-*.png --repo "$REPO" --target "$SHA" --title '막차가 떠난 뒤 0.9.1' --notes '3번 기둥과 방송 단서를 명확히 하고 역무실 문을 여는 동작을 개선했습니다.'
           fi

@@ -135,7 +135,7 @@ def reach_shutter(right_path=False, inspect_train=False):
     return upper
 
 
-adb("install", "-r", "AfterLastTrain-0.9.0.apk")
+adb("install", "-r", "AfterLastTrain-0.9.1.apk")
 adb("install","-r","app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")
 engine = adb("shell","am","instrument","-w","-r","com.powerfulhimchan.escape.test/com.powerfulhimchan.escape.SceneChecks").decode()
 assert "INSTRUMENTATION_CODE: -1" in engine and "11 memories" in engine, engine
@@ -242,7 +242,29 @@ assert await_state(lambda s: s["step"] == 5)["page"] == "choice"
 find("비품함을 떠나며")
 tap("계속")
 find("기둥에서 갈라지는 길")
-assert "비품함을 떠나 복도 끝까지" in visible_text()
+assert "기둥에 붙은 작은 금속판에 ‘3번’" in visible_text()
+assert "안내판에서 본 3번 기둥" not in visible_text()
+tap("역무실 문 앞까지 가서 방송을 듣는다")
+find("역무실 문 앞")
+capture("OfficeSpeaker")
+tap("계속")
+find("등 뒤의 발소리")
+tap("계속")
+find("잠시 숨을 고른다")
+
+at(1, 0, 7)
+x1, y1, x2, y2 = find("역무실 문을 열고 들어간다")
+adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+time.sleep(1.95)
+capture("OfficeDoorOpening")
+find("역무실 문 안쪽")
+capture("OfficeThreshold")
+tap("계속")
+find("역무실")
+tap("계속")
+find("방송 장비")
+tap("녹음된 안내 방송을 듣고 시작 시각을 적는다")
+assert await_state(lambda s: s["step"] == 1)["flags"]["clock"]
 
 at(2, 1, 0)
 tap("문이 잠금 해제되는 시각을 확인한다")

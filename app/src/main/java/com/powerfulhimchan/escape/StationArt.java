@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Matrix;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -71,6 +72,8 @@ final class StationArt extends View {
         awayFrames = load(R.drawable.motion_away);
         runFrames = load(R.drawable.motion_run);
         stairFrames = load(R.drawable.motion_stair);
+        corridorDoor.setPolyToPoly(new float[]{386,80,446,86,446,186,386,178},0,
+                new float[]{392,98,434,113,434,191,392,176},0,4);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
@@ -140,6 +143,10 @@ final class StationArt extends View {
     }
 
     private String shotFocus="";
+    void focusOn(String focus) {
+        shotFocus=focus;
+    }
+
     int castMask() { return (minseo?1:0) | (jian?2:0); }
     void showShot(JSONObject shot,boolean lampOn) {
         int view=shot.optInt("view"),cast=shot.optInt("cast");
@@ -200,6 +207,7 @@ final class StationArt extends View {
 
     int actionDuration() {
         if (panel==2 && selected!=null) return 2450;
+        if (action.equals("enterOffice")) return 3000;
         if (counterChoice) return 1750;
         if (selected!=null) return 1650;
         return panel==10 || panel==3 && action.equals("runLeft") ? 1900 : ACTION_MS;
@@ -325,18 +333,66 @@ final class StationArt extends View {
         c.restore();
     }
 
-    private final Path officeDoor = polygon(385,81,444,87,444,185,385,176);
+    // Only the hinged leaf moves. The narrow window to its right is fixed.
+    private final Path officeDoor=polygon(390,84,427,88,427,182,390,176);
+    private final float[] closedLeaf={390,84,427,88,427,182,390,176};
+    private final float[] swungLeaf=closedLeaf.clone();
+    private final Matrix leafTransform=new Matrix();
+    private final Matrix corridorDoor=new Matrix();
 
-    private void openOfficeDoor(Canvas c, float progress) {
-        float opening=ease((progress-.33f)/.42f);
-        if (opening<=0) return;
+    private void junctionFixtures(Canvas c) {
+        // Use the same painted door at the earlier listening stop.
         c.save();
-        c.clipPath(officeDoor);
-        c.drawColor(0xff29232a);
-        prop(c,0xff74513c,386,168,59,18);
-        c.scale(1-.84f*opening,1,385,176);
+        c.clipPath(junctionDoor);
+        c.concat(corridorDoor);
         bitmap(c,concourse,514,258,508,252,0,0,512,256);
         c.restore();
+        signs.pillarAndSpeaker(c);
+    }
+
+    private final Path junctionDoor=polygon(392,98,434,113,434,191,392,176);
+
+    private void officeEntry(Canvas c,float p) {
+        FloorPlan floor=currentFloor();
+        FloorPlan.Exit exit=floor.second;
+        float turn=interval(p,0,.19f);
+        float approach=interval(p,.19f,.49f);
+        float opening=interval(p,.53f,.75f);
+        float crossing=interval(p,.75f,1);
+        float x=mix(mix(floor.x,exit.turnX,turn),409,approach);
+        float y=mix(mix(floor.y,exit.turnY,turn),182,approach);
+        float h=floor.travelHeight(y,exit,approach);
+        // Project the free edge into the room, leaving both hinge pins in place.
+        double angle=opening*Math.toRadians(84);
+        float depth=(float)Math.sin(angle);
+        float edge=390+37*(float)Math.cos(angle)+8*depth;
+        if (opening>0) {
+            c.save();
+            c.clipPath(officeDoor);
+            bitmap(c,details,1024+295,59,114,137,387,80,52,108);
+            swungLeaf[2]=swungLeaf[4]=edge;
+            swungLeaf[3]=88+4*depth;
+            swungLeaf[5]=182-15*depth;
+            leafTransform.setPolyToPoly(closedLeaf,0,swungLeaf,0,4);
+            c.concat(leafTransform);
+            c.clipPath(officeDoor);
+            bitmap(c,concourse,514,258,508,252,0,0,512,256);
+            c.restore();
+        }
+        if (p<.49f) {
+            person(c,0,x,y,h,approach>0?"awayRight":"runRight",turn+1.9f*approach,false);
+        } else if (p<.75f) {
+            float reach=interval(p,.49f,.53f)*(1-interval(p,.64f,.75f));
+            shadow(c,x,y,h);
+            interactions.stand(c,cast,x,y,h,false,mix(x-8,422-6*depth,reach),mix(y-24,138,reach));
+        } else {
+            // The right jamb gradually hides the actor as he turns into the office.
+            c.save();
+            c.clipRect(0,0,427,256);
+            person(c,0,mix(x,448,crossing),mix(y,165,crossing),mix(h,h*.85f,crossing),
+                    "awayRight",crossing*1.55f,false);
+            c.restore();
+        }
     }
 
     private final Path supplyMap = polygon(251,77,350,55,350,131,251,154);
@@ -447,7 +503,7 @@ final class StationArt extends View {
     }
 
     static boolean travels(String motion) {
-        return motion.startsWith("run") || motion.startsWith("away") || motion.equals("ascend")
+        return motion.equals("enterOffice") || motion.startsWith("run") || motion.startsWith("away") || motion.equals("ascend")
                 || motion.equals("descend") || motion.equals("disembark") || motion.equals("backstep")
                 || motion.equals("left") || motion.equals("right");
     }
@@ -650,6 +706,7 @@ final class StationArt extends View {
         }
         room(c);
         if (panel==0) signs.booth(c);
+        if (panel==6) junctionFixtures(c);
         if (record) signs.gateRecord(c,elapsed);
         if (shotFocus.equals("shutterClosed")) shutter(c,1);
         if (departing) signs.distantLamp(c);
@@ -679,7 +736,7 @@ final class StationArt extends View {
                     acting?minseoAction:"hold",leaving?2*along:p,false);
             c.restore();
         }
-        if (panel==3 && acting && action.equals("runRight")) openOfficeDoor(c,p);
+
         if(departing || arriving) train(c,elapsed);
         float door=doorAmount(p,acting);
         boolean trainPass = acting && !timedScene && close && panel<0
@@ -699,6 +756,12 @@ final class StationArt extends View {
             else if(panel==3) prop(c,on?0xffff8546:0xffab371f,455,106,6,6);
         }
         if (atShutter && !counterChoice) shutter(c,door);
+        if (panel==3 && acting && action.equals("enterOffice")) {
+            officeEntry(c,p);
+            c.restore();
+            if (p<1) postInvalidateOnAnimation();
+            return;
+        }
         if (counterChoice) {
             counterSequence(c,p,acting);
             c.restore();
@@ -714,6 +777,16 @@ final class StationArt extends View {
         String pose="hold";
         boolean left=false;
         int stair=0;
+        if (shotFocus.equals("officeThreshold")) {
+            x=204; y=168;
+        } else if (shotFocus.equals("officeSpeaker")) {
+            x=floor.second.endX; y=floor.second.endY; passage=floor.second; approach=1;
+        } else if (shotFocus.equals("returnToPillar") || shotFocus.equals("pillarCover")) {
+            float retreat=shotFocus.equals("pillarCover") ? 1 : interval(elapsed,220,1500);
+            x=mix(floor.second.endX,312,retreat); y=mix(floor.second.endY,201,retreat);
+            passage=floor.second; approach=1-retreat;
+            if (retreat>0 && retreat<1) { left=true; pose="walk"; walk=retreat*1.7f; }
+        }
         if(departing) {
             float step=ease(elapsed/780);
             x=219+22*step; y=148+31*step;
@@ -815,7 +888,7 @@ final class StationArt extends View {
         if (blackout) c.drawColor(((int)(232*interval(elapsed,900,1650)))<<24);
         if (afterReset) c.drawColor(((int)(255*(1-interval(elapsed,0,490))))<<24);
         c.restore();
-        if ((blackout && elapsed<1650) || (record && elapsed<3500) || (acting && p<1) || afterReset && elapsed<490 || compareCup && elapsed<680 || enteringKiosk && elapsed<860 || timing || (departing && elapsed<4100) || (arriving && elapsed<2900))
+        if ((shotFocus.equals("returnToPillar") && elapsed<1510) || (blackout && elapsed<1650) || (record && elapsed<3500) || (acting && p<1) || afterReset && elapsed<490 || compareCup && elapsed<680 || enteringKiosk && elapsed<860 || timing || (departing && elapsed<4100) || (arriving && elapsed<2900))
             postInvalidateOnAnimation();
         else if(close && setting==9) postInvalidateDelayed(80);
         else if(callLight || atShutter || close && (setting==2 || setting==5)) postInvalidateDelayed(420);
