@@ -84,13 +84,17 @@ def reach_shutter(right_path=False, inspect_train=False):
     capture("Title")
     tap("이야기 시작")
     find("멈춰 선 막차")
-    tap("계속")
-    find("막차가 떠난 승강장")
+    # Capture while the train is still at the platform. An accessibility dump
+    # waits for a quiet UI and can outlast the whole departure animation.
+    x1, y1, x2, y2 = find("계속")
+    adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+    await_state(lambda state: state.get("shotIndex") == 1)
     if inspect_train:
         departing = art_pixels()
         capture("Departing")
-        time.sleep(3.8)
+        time.sleep(4.2)
         assert art_pixels() != departing, "Station did not change as the train left"
+    find("막차가 떠난 승강장")
     tap("계속")
     find("빈 창구")
     if inspect_train:
@@ -231,7 +235,7 @@ find("불이 켜진 비상 안내판")
 capture("LitRouteBoard")
 tap("안내판을 보고 복도로 나간다")
 find("기둥에서 갈라지는 길")
-assert "약도에서 본 3번 기둥" in visible_text()
+assert "안내판에서 본 3번 기둥" in visible_text()
 at(1, 0, 4)
 tap("건전지를 챙겨 둔다")
 assert await_state(lambda s: s["step"] == 5)["page"] == "choice"
