@@ -25,8 +25,32 @@ final class Game {
             checkpoints = root.getJSONArray("checkpoints");
             previousChoices = debugRewind ? root.optJSONArray("previousChoices") : null;
             if (debugRewind && previousChoices == null) previousChoices = new JSONArray();
+            if (!root.has("sceneVersion")) restoreGateResult();
         } catch (JSONException | RuntimeException invalidSave) {
             restart();
+        }
+    }
+
+    private void restoreGateResult() {
+        if (act()!=1 || step()!=1 || !"link".equals(state.optString("page"))) return;
+        JSONArray log=state.optJSONArray("log");
+        JSONObject lastEntry=log==null ? null : log.optJSONObject(log.length()-1);
+        if (lastEntry==null) return;
+        JSONObject first=Story.beat(chapter(),0);
+        JSONObject ending=story.endings.get(state.optString("memory"));
+        if (ending!=null) first=ending.optJSONObject(has("memoryExit")?"memoryExit":"memory");
+        if (first==null) return;
+        for (int i=0;i<2;i++) {
+            JSONObject opt=Story.option(first,i);
+            if (!opt.optString("effect").equals(lastEntry.optString("effect"))) continue;
+            JSONObject frame=new JSONObject();
+            put(frame,"title",opt.optString("resultTitle",first.optString("title")));
+            put(frame,"text",opt.optString("after"));
+            put(frame,"view",25);
+            put(frame,"focus",opt.optString("focus"));
+            put(state,"shots",new JSONArray().put(frame));
+            put(state,"resultRead",true);
+            return;
         }
     }
 
@@ -61,6 +85,7 @@ final class Game {
 
     String serialize() {
         JSONObject root = new JSONObject();
+        put(root,"sceneVersion",1);
         put(root, "state", state);
         put(root, "checkpoints", checkpoints);
         if (debugRewind) put(root, "previousChoices", previousChoices);
@@ -69,7 +94,16 @@ final class Game {
 
     int act() { return state.optInt("act", 1); }
     int step() { return state.optInt("step"); }
-    String page() { return state.optString("page"); }
+    String page() { return currentShot()!=null ? "shot" : state.optString("page"); }
+
+    JSONObject currentShot() {
+        JSONArray frames=state.optJSONArray("shots");
+        if (frames==null && "intro".equals(state.optString("page")))
+            frames=chapter().optJSONArray("openingShots");
+        return frames==null ? null : frames.optJSONObject(state.optInt("shotIndex"));
+    }
+
+    boolean resultRead() { return state.optBoolean("resultRead"); }
     JSONObject chapter() { return story.chapter(act(), state.optInt("branch")); }
     void restartWithMemory(String id) {
         restart();
@@ -93,6 +127,14 @@ final class Game {
     private boolean ownsBattery() { return has("battery") && !has("poweredRadio") && !has("poweredLamp"); }
 
     void continueScene() {
+        if (currentShot()!=null) {
+            put(state,"shotIndex",state.optInt("shotIndex")+1);
+            if (currentShot()!=null) return;
+            if (!state.has("shots")) put(state,"page","choice");
+            state.remove("shots");
+            state.remove("shotIndex");
+            return;
+        }
         if ("intro".equals(page()) || "link".equals(page()) || "board".equals(page())) {
             put(state, "page", "choice");
         }
@@ -217,9 +259,10 @@ final class Game {
         return "";
     }
 
-    String select(int index, int view) {
+    String select(int index, int view, int cast) {
         if (debugRewind) rememberChoice();
         JSONObject ch = chapter();
+        state.remove("resultRead");
         JSONObject beat = beat();
         boolean timeout = index < 0;
         int currentAct = act();
@@ -235,7 +278,7 @@ final class Game {
                 && has("radio") && ownsBattery()) effects += ",poweredRadio";
         if (index == 0 && "supply".equals(beat.optString("mode")) && has("radio")) {
             effects = "battery,poweredRadio,signal";
-            aftermath = "건전지를 밀어 넣자 무전기에서 구두 굽 소리와 짧은 숨소리가 들렸다. 도윤은 무전기를 쥔 채 비품함을 떠나 복도 끝의 기둥까지 걸어갔다.";
+            aftermath = "건전지를 밀어 넣자 무전기에서 구두 굽 소리와 짧은 숨소리가 들렸다. 도윤은 무전기를 쥐고 비품함을 떠났다.";
         }
         if ("powerRadio".equals(effects)) {
             if (has("radio") && ownsBattery()) {
@@ -284,6 +327,7 @@ final class Game {
         put(state, "last", aftermath);
         state.remove("timeLeft");
         if ("memoryExit".equals(effects)) return motion;
+        put(state,"returnItem",option!=null && option.optBoolean("returnItem"));
         if (option != null && option.has("ending")) {
             put(state, "ending", option.optString("ending"));
             put(state, "page", "ending");
@@ -317,7 +361,52 @@ final class Game {
             put(state, "ending", ending);
             put(state, "page", "ending");
         }
+        queueResult(ch,beat,option,currentAct,view,cast,aftermath);
         return motion;
+    }
+
+    private void queueResult(JSONObject ch,JSONObject beat,JSONObject option,int currentAct,
+                             int view,int cast,String aftermath) {
+        String destination=state.optString("page");
+        boolean finalStep=beat==Story.beat(ch,Story.LENGTHS[currentAct-1]-1);
+        JSONObject next=beat();
+        boolean changedRoom=beat.optInt("setting")!=next.optInt("setting");
+        JSONObject link=linkView();
+        if (link!=null) changedRoom |= beat.optInt("setting")!=link.optInt("setting");
+        boolean start="start".equals(ch.optString("key"));
+        boolean ending="ending".equals(destination);
+        boolean needShot=ending || beat.optBoolean("cut") || changedRoom || start ||
+                (!finalStep && next.has("seconds"));
+        if ("board".equals(destination) || beat.optBoolean("arrivalOnly"))
+            needShot=false;
+        if (needShot) {
+            JSONObject frame=new JSONObject();
+            JSONObject cue=option==null ? new JSONObject() : option;
+            put(frame,"act",currentAct);
+            put(frame,"view",cue.optInt("resultView",view));
+            put(frame,"cast","change".equals(ch.optString("key")) && ending && "together".equals(state.optString("ending"))?1:cue.optInt("resultCast",cast));
+            put(frame,"title",cue.optString("resultTitle",beat.optString("title")));
+            put(frame,"text",aftermath);
+            String focus=option==null?beat.optString("timeoutFocus"):cue.optString("focus");
+            if (focus.isEmpty()) focus=beat.optString("resultFocus");
+            if (start && has("memoryExit") && beat==story.endings.get("left").optJSONObject("memoryExit")) focus="exitMemory";
+            put(frame,"focus",focus);
+            put(frame,"hall","hall".equals(ch.optString("key")) && beat.optInt("setting")==7 && (beat.has("seconds") || beat==Story.beat(ch,0)));
+            put(frame,"glass","voice".equals(ch.optString("key")) && beat==Story.beat(ch,1));
+            JSONArray frames=new JSONArray().put(frame);
+            JSONArray follow=cue.optJSONArray("followingShots");
+            if (follow!=null) for (int i=0;i<follow.length();i++) frames.put(follow.optJSONObject(i));
+            if (ending && "safe".equals(state.optString("ending"))) {
+                JSONObject testimony=new JSONObject();
+                put(testimony,"title","두 사람이 본 역");
+                put(testimony,"text","도윤이 정류장 위치를 지도에서 짚었다. 민서는 같은 자리에서 읽은 시각을 말해 주었다. 역무원은 두 사람의 말을 적고 다음 날 마지막 열차를 함께 확인하자고 했다.");
+                put(testimony,"view",9);
+                put(testimony,"cast",1);
+                frames.put(testimony);
+            }
+            put(state,"shots",frames);
+            put(state,"resultRead",true);
+        }
     }
 
     JSONObject endingRecord() {
@@ -361,7 +450,7 @@ final class Game {
             epilogue = "민서가 도윤의 손목을 다시 잡았다. 이번엔 두 사람 사이에 내려올 셔터가 없었다.";
         }
         put(record, "variant", variant);
-        put(record, "body", last() + "\n\n" + primary + "\n\n" + epilogue);
+        put(record, "body", primary + "\n\n" + epilogue);
         JSONArray log = state.optJSONArray("log");
         JSONArray influences = new JSONArray();
         JSONObject lastChoice = log.optJSONObject(log.length() - 1);

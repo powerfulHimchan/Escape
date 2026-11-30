@@ -402,6 +402,17 @@ public final class MainActivity extends Activity {
             }
             return;
         }
+        JSONObject shot=game.currentShot();
+        if (shot!=null) {
+            int act=shot.optInt("act",game.act());
+            art.showShot(shot,game.has("poweredLamp"));
+            if ("exitMemory".equals(shot.optString("focus")))
+                showIllustration(R.drawable.ending_exit_memory,"셔터 반대편의 두 사람");
+            showText(act+"막 · "+Story.ACT_TITLES[act-1],shot.optString("title"),shot.optString("text"),"");
+            bind(left,"계속",this::continueScene);
+            bind(right,"",null);
+            return;
+        }
         if ("ending".equals(game.page())) {
             showEnding(game.endingRecord());
             return;
@@ -421,6 +432,10 @@ public final class MainActivity extends Activity {
                 && !(route.equals("voice") && game.step() == 0) && !(route.equals("records") && intro);
         boolean rider = route.equals("gather") || route.equals("retrieve")
                 || route.equals("rider") && game.step() > 0;
+        if (route.equals("converge") || route.equals("sync") || route.equals("keep") ||
+                route.equals("firstAcross") || route.equals("handover") || route.equals("glass"))
+            nearby=false;
+        if (route.equals("retrieve")) rider=game.step()>=2;
         boolean start = route.equals("start");
         boolean choice = game.page().equals("choice");
         int step = game.step();
@@ -455,11 +470,11 @@ public final class MainActivity extends Activity {
                 (currentAct < 4 || route.equals("rider")) && scene == 0, timed, timedShutter, panel == 3 || scene == 2, panel,
                 route.equals("trainBoth") || route.equals("dawn"));
         art.storyDetails(cup, cup && game.has("cupMeasured") && step<9,
-                cup && choice && step==2, farMinseo);
+                cup && choice && step==2, farMinseo || scene==4 && (route.equals("handover") || route.equals("glass") || route.equals("keep") || route.equals("sync")));
         boolean hallDoor = route.equals("hall") && step <= 1 && (choice || intro);
         boolean resetRoute=route.equals("hall") || route.equals("office");
         boolean board="board".equals(game.page());
-        art.storyTransition(hallDoor, step==0, resetRoute && choice && step==1,
+        art.storyTransition(hallDoor, step==0,
                 resetRoute && step==2 && linkView!=null, board);
         boolean pickupScene=choice && art.pickups(Story.option(game.beat(),0),Story.option(game.beat(),1));
         if (!board && !hallDoor && !pickupScene && !trainThreshold && !cup && !farMinseo && linkView==null) art.arrivalView(game.state.optInt("departedView", -1));
@@ -485,10 +500,12 @@ public final class MainActivity extends Activity {
                 break;
             case "link":
                 String passage=current.optJSONObject("links").optString(String.valueOf(step));
-                if (linkView!=null && linkView.optBoolean("choiceResult")) {
+                if (!game.resultRead() && linkView!=null && linkView.optBoolean("choiceResult")) {
                     String result=game.linkResult();
                     if (!result.isEmpty()) passage=result+"\n\n"+passage;
                 } else if (linkView==null || !linkView.optBoolean("arrivalOnly")) passage=withLast(passage);
+                if (step==2 && route.equals("office") && game.state.optBoolean("returnItem")) passage+="\n\n안주머니를 짚자 방금 접어 넣은 안내도가 손끝에 걸렸다.";
+                if (step==2 && route.equals("hall") && game.state.optBoolean("returnItem")) passage+="\n\n가방을 열자 대합실에서 챙긴 안내도가 그대로 있었다.";
                 showText(phase,linkView==null?current.optString("name"):linkView.optString("title"),passage,"");
                 bind(left, "계속", this::continueScene);
                 bind(right, "", null);
@@ -500,7 +517,7 @@ public final class MainActivity extends Activity {
     }
 
     private String withLast(String text) {
-        if (game.last().isEmpty() || game.step() == 0 || game.chapter().optJSONObject("links").has(String.valueOf(game.step())) && !"link".equals(game.page())) {
+        if (game.resultRead() || game.last().isEmpty() || game.step() == 0 || game.chapter().optJSONObject("links").has(String.valueOf(game.step())) && !"link".equals(game.page())) {
             return text;
         }
         return game.last() + "\n\n" + text;
@@ -551,6 +568,7 @@ public final class MainActivity extends Activity {
 
     private void continueScene() {
         game.continueScene();
+        if ("ending".equals(game.page())) archiveEnding(game.endingRecord());
         save();
         render();
     }
@@ -574,7 +592,7 @@ public final class MainActivity extends Activity {
         moving = true;
         rewind.setEnabled(false);
         JSONObject option = index < 0 ? null : Story.option(game.beat(), index);
-        String motion = game.select(index, art.viewId());
+        String motion = game.select(index, art.viewId(), art.castMask());
         art.choosePickup(index);
         art.play(motion, option == null ? "hold" : option.optString("minseoMotion", "hold"),
                 option == null ? "hold" : option.optString("jianMotion", "hold"));
@@ -788,7 +806,7 @@ public final class MainActivity extends Activity {
         String category = ending.optString("type");
         showIllustration(EndingArt.image(ending), ending.optString("title"));
         showText("엔딩" + ("기존".equals(category) ? "" : " · " + category),
-                ending.optString("title"), endingBody(ending), "");
+                ending.optString("title"), ending.optString("body"), "");
         bind(left, "원하는 막부터 다시 보기", this::chooseAct);
         bind(right, "제목으로", this::goHome);
     }
