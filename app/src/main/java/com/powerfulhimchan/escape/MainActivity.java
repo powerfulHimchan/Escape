@@ -405,7 +405,8 @@ public final class MainActivity extends Activity {
         JSONObject shot=game.currentShot();
         if (shot!=null) {
             int act=shot.optInt("act",game.act());
-            art.showShot(shot,game.has("poweredLamp"));
+            art.showShot(shot,game.has("poweredLamp"),game.has("cupMeasured") && game.step()<9);
+            art.resumeStage(game.state.optJSONObject("staging"));
             if ("exitMemory".equals(shot.optString("focus")))
                 showIllustration(R.drawable.ending_exit_memory,"셔터 반대편의 두 사람");
             showText(act+"막 · "+Story.ACT_TITLES[act-1],shot.optString("title"),shot.optString("text"),"");
@@ -425,11 +426,11 @@ public final class MainActivity extends Activity {
         int scene = intro ? current.optInt("setting") : game.beat().optInt("setting");
         JSONObject linkView=game.linkView();
         if (linkView!=null) scene=linkView.optInt("setting",scene);
-        boolean closeUp = "link".equals(game.page()) || scene == 1 || route.equals("hall") && game.step() == 0;
+        boolean closeUp = scene == 1 || route.equals("hall") && game.step() == 0;
         boolean nearby = currentAct >= 3 && !route.equals("trainSolo") && !route.equals("change")
                 && !route.equals("retrieve") && !route.equals("partial") && !route.equals("climb")
                 && !route.equals("correct") && !(route.equals("oldstairs") && game.step() > 0)
-                && !(route.equals("voice") && game.step() == 0) && !(route.equals("records") && intro);
+                && !route.equals("voice") && !(route.equals("records") && intro);
         boolean rider = route.equals("gather") || route.equals("retrieve")
                 || route.equals("rider") && game.step() > 0;
         if (route.equals("converge") || route.equals("sync") || route.equals("keep") ||
@@ -447,7 +448,7 @@ public final class MainActivity extends Activity {
         int panel = -1;
         if (start && !intro) {
             if (choice && step == 0) panel = 0;
-            else if (!choice && step == 1) panel = 1;
+            else if (step == 1) panel = 1;
             else if (step == 4) panel = choice ? 2 : 10;
             else if (step == 2) panel = 4;
             else if (step == 3) panel = 5;
@@ -463,6 +464,8 @@ public final class MainActivity extends Activity {
         if (route.equals("correct") && intro) closeUp = true;
         boolean cup=route.equals("office") && scene==2;
         boolean farMinseo=route.equals("voice") && step==1 && choice;
+        JSONObject previous=game.state.optJSONObject("staging");
+        if(previous!=null && panel<0 && previous.optInt("view",-1)==scene+12) closeUp=true;
         if (cup || farMinseo) closeUp=true;
         art.configure(scene, closeUp, nearby, rider, timedShutter && !game.has("radio"),
                 game.has("poweredLamp"), true);
@@ -476,11 +479,11 @@ public final class MainActivity extends Activity {
         boolean board="board".equals(game.page());
         art.storyTransition(hallDoor, step==0,
                 resetRoute && step==2 && linkView!=null, board);
-        boolean pickupScene=choice && art.pickups(Story.option(game.beat(),0),Story.option(game.beat(),1));
-        if (!board && !hallDoor && !pickupScene && !trainThreshold && !cup && !farMinseo && linkView==null) art.arrivalView(game.state.optInt("departedView", -1));
+        if(choice) art.pickups(Story.option(game.beat(),0),Story.option(game.beat(),1));
         if (start && step==6 && game.has("speaker")) art.focusOn("pillarCover");
         if (intro && route.equals("office")) art.focusOn("officeThreshold");
         if (start && panel == 4 && !choice) art.enterKiosk(game.has("ran"));
+        art.resumeStage(game.state.optJSONObject("staging"));
         if (choice && game.has("memoryExit") && game.memoryBeat() != null) {
             showIllustration(R.drawable.ending_exit_memory, "셔터 바깥에서 민서에게 손을 내민 도윤");
         }
@@ -539,6 +542,8 @@ public final class MainActivity extends Activity {
         String route=game.chapter().optString("key");
         if (route.equals("office") && game.step()==9 && game.has("cupMeasured"))
             text="책상 위 받침이 말라 있었다. 도윤이 사진을 열어 컵 옆에 댔다. 덜어 냈던 물이 사진 속 손잡이 높이까지 다시 차 있었다.\n\n"+text;
+        if(route.equals("office") && game.step()==9 && game.has("notePhoto"))
+            text+="\n\n도윤은 휴대폰에서 ‘승강장 끝’이라고 적힌 쪽지 사진을 다시 확인했다.";
         if (route.equals("hall") && game.step()==2 && game.has("hallWatch"))
             text="출구에서 본 건 00:16이었는데, 기둥 위 시계는 이제 00:11이었다.\n\n"+text;
         if (route.equals("hall") && game.step()==2 && game.has("hallStop"))
@@ -569,6 +574,7 @@ public final class MainActivity extends Activity {
     }
 
     private void continueScene() {
+        Game.put(game.state,"staging",art.staging());
         game.continueScene();
         if ("ending".equals(game.page())) archiveEnding(game.endingRecord());
         save();
@@ -594,15 +600,18 @@ public final class MainActivity extends Activity {
         moving = true;
         rewind.setEnabled(false);
         JSONObject option = index < 0 ? null : Story.option(game.beat(), index);
+        Game.put(game.state,"staging",art.staging());
         String motion = game.select(index, art.viewId(), art.castMask());
         art.choosePickup(index);
-        art.play(motion, option == null ? "hold" : option.optString("minseoMotion", "hold"),
+        art.play(motion, option == null ? (art.hasDistantCompanion()?"awayRight":"hold") : option.optString("minseoMotion", "hold"),
                 option == null ? "hold" : option.optString("jianMotion", "hold"));
         if (index < 0) art.countdown(0, Math.max(1, clockDuration), false);
         if ("ending".equals(game.page())) archiveEnding(game.endingRecord());
         save();
         handler.postDelayed(() -> {
             moving = false;
+            Game.put(game.state,"staging",art.staging());
+            save();
             render();
         }, art.actionDuration() + 30);
     }
@@ -730,7 +739,7 @@ public final class MainActivity extends Activity {
                 game.has("poweredLamp") ? "정전 통로에서 불빛으로 신호를 보낼 수 있다." : "건전지를 넣으면 어두운 통로를 비춘다.",
                 game.has("mark") ? "갈림길에 직접 남긴 표시가 있다." : "옛 출구와 통로를 확인할 수 있다."
         };
-        int[] icons = {R.drawable.item_radio,R.drawable.item_battery,R.drawable.item_lamp,R.drawable.item_map};
+        JSONObject origins=game.state.optJSONObject("itemOrigins");
         GridLayout slots = new GridLayout(this);
         slots.setColumnCount(8);
         slots.setRowCount(8);
@@ -746,15 +755,24 @@ public final class MainActivity extends Activity {
             boolean filled = nextItem<keys.length;
             if (filled) {
                 int index = nextItem++;
-                ImageView icon = new ImageView(this);
-                icon.setImageResource(icons[index]);
-                icon.setPadding(dp(4),dp(4),dp(4),dp(4));
+                JSONObject origin=origins==null?null:origins.optJSONObject(keys[index]);
+                View icon = art.itemPicture(keys[index],origin,false);
                 icon.setContentDescription(names[index]);
+                icon.setFocusable(true);
                 icon.setOnClickListener(v -> {
                     selected.setText(names[index]);
                     description.setText(details[index]);
+                    LinearLayout detail=column();
+                    detail.setPadding(dp(20),dp(8),dp(20),dp(12));
+                    View picture=art.itemPicture(keys[index],origin,true);
+                    picture.setContentDescription(names[index]+" 확대");
+                    detail.addView(picture,new LinearLayout.LayoutParams(-1,dp(162)));
+                    add(detail,label(details[index],16,false),12);
+                    AlertDialog preview=new AlertDialog.Builder(this).setTitle(names[index]).setView(detail)
+                            .setPositiveButton("닫기",null).show();
+                    styleDialog(preview.getWindow().getDecorView());
                 });
-                description.setText("아이콘을 누르면 설명을 볼 수 있어.");
+                description.setText("아이콘을 누르면 물건을 크게 볼 수 있다.");
                 slot = icon;
             } else {
                 slot = new View(this);

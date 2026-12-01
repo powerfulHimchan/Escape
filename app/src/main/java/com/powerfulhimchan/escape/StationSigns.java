@@ -74,12 +74,23 @@ final class StationSigns {
     void gateRecord(Canvas c,float elapsed) {
         c.save();
         c.concat(signPlane);
-        rect(c,0,0,110,65,0xff302824);
-        rect(c,2,2,108,63,0xff211e1d);
-        if (elapsed<3200) {
-            label(c,"00:11 정차",8,26,20,LIGHT);
-            label(c,"하차 인원 0명",8,51,17,LIGHT);
+        // Smoked glass follows the inset painted into the station wall.
+        c.clipRect(1,1,109,64);
+        paint.setColor(-1);
+        paint.setShader(new android.graphics.LinearGradient(0,0,106,65,
+                new int[]{0xee372e28,0xf5232024,0xee312825},null,android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(1,1,109,64,paint);
+        paint.setShader(null);
+        for(int y=4;y<64;y+=3) line(c,2,y,108,y,0x227c6251,.45f);
+        for(int x=4;x<108;x+=3) line(c,x,2,x,63,0x16796252,.45f);
+        int light=Math.round(255*Math.max(0,Math.min(1,(5450-elapsed)/850)));
+        if(light>0) {
+            label(c,"00:11 정차",8,27,20,(light<<24)|0xd8a569);
+            label(c,"하차 인원 0명",8,49,16,(light<<24)|0xc0935e);
+            for(int y=7;y<53;y+=2) line(c,6,y,104,y,0x352a2422,.4f);
         }
+        line(c,2,2,106,2,0x65897663,1);
+        line(c,7,61,44,2,0x0fcba581,5);
         c.restore();
     }
 

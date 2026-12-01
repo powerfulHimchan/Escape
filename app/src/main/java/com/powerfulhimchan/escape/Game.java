@@ -297,6 +297,16 @@ final class Game {
                         : "비상등 아래에서 다음 모퉁이에 이르는 방향을 기억했다.";
             }
         }
+        if(option!=null && option.has("pickup")) {
+            JSONObject origin=copy(option.optJSONObject("pickup"));
+            String item=origin.optString("item");
+            if(java.util.Arrays.asList(effects.split(",")).contains(item)) {
+                put(origin,"view",view);
+                JSONObject origins=state.optJSONObject("itemOrigins");
+                if(origins==null) { origins=new JSONObject(); put(state,"itemOrigins",origins); }
+                put(origins,item,origin);
+            }
+        }
         for (String name : effects.split(",")) {
             if (name.isEmpty()) continue;
             if ("run".equals(name) || "pick".equals(name)) {
@@ -392,7 +402,12 @@ final class Game {
             if (start && has("memoryExit") && beat==story.endings.get("left").optJSONObject("memoryExit")) focus="exitMemory";
             put(frame,"focus",focus);
             put(frame,"hall","hall".equals(ch.optString("key")) && beat.optInt("setting")==7 && (beat.has("seconds") || beat==Story.beat(ch,0)));
-            put(frame,"glass","voice".equals(ch.optString("key")) && beat==Story.beat(ch,1));
+            boolean glass="voice".equals(ch.optString("key")) && beat==Story.beat(ch,1);
+            put(frame,"glass",glass && cue.optString("minseoMotion").equals("signal"));
+            if(glass) {
+                put(frame,"cast",0);
+                put(frame,"glassNumber",true);
+            }
             JSONArray frames=new JSONArray().put(frame);
             JSONArray follow=cue.optJSONArray("followingShots");
             if (follow!=null) for (int i=0;i<follow.length();i++) frames.put(follow.optJSONObject(i));
