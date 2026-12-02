@@ -53,6 +53,25 @@ public final class CheckStage {
             float height=room.travelHeight(door.endY,door,1);
             require(height<=door.clearHeight*.87f && height*.60f<=door.clearWidth,"traveller exceeds portal "+view);
         }
+        for (int view=0;view<=36;view++) {
+            FloorPlan f=FloorPlan.of(view);
+            for(FloorPlan.Exit e:new FloorPlan.Exit[]{f.first,f.second}) {
+                for(int n=0;n<=100;n++) {
+                    float t=n/100f,x=e.turnX+(e.endX-e.turnX)*t,y=e.turnY+(e.endY-e.turnY)*t;
+                    float h=f.actorHeight(x,y,f.heightAt(y));
+                    require(Float.isFinite(h) && h>0 && y-h>=0,"actor outside stage on route "+view);
+                    if(e.clearWidth>0 && n==100)
+                        require(h*.60f<=e.clearWidth && h<=e.clearHeight,"restored actor exceeds portal "+view);
+                }
+            }
+        }
+        FloorPlan landing=FloorPlan.of(35), kiosk=FloorPlan.of(29);
+        require(landing.first.endY-landing.actorHeight(landing.first.endX,landing.first.endY,110)>=48,
+                "head crosses painted landing lintel");
+        require(kiosk.second.endY-kiosk.actorHeight(kiosk.second.endX,kiosk.second.endY,126)>=93,
+                "head crosses right kiosk lintel");
+        require(FloorPlan.of(30).second.endX<380 && FloorPlan.of(30).second.endY>=202,
+                "resting on the speaker corridor door");
         FloorPlan gates=FloorPlan.of(25);
         for (FloorPlan.Exit e : new FloorPlan.Exit[]{gates.first,gates.second}) {
             float t=(174-e.turnY)/(float)(e.endY-e.turnY);

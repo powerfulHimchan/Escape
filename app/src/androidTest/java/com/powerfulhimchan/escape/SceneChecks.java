@@ -40,12 +40,44 @@ public final class SceneChecks extends Instrumentation {
                 }
                 require(game.currentShot()!=null,memory+" missing result");
             }
+            runOnMainSync(this::checkCounterArtwork);
             result.putString("stream","Verified "+count+" choices and timeouts, save/resume, rewind and 11 memories");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable t) {
             result.putString("stream",android.util.Log.getStackTraceString(t));
             finish(Activity.RESULT_CANCELED,result);
         }
+    }
+
+    private void checkCounterArtwork() {
+        StationArt stage=new StationArt(getTargetContext());
+        stage.layout(0,0,512,256);
+        JSONObject shot=new JSONObject();
+        Game.put(shot,"view",26);
+        Game.put(shot,"focus","shutterClosed");
+        android.graphics.Bitmap before=counter(stage,shot,true);
+        android.graphics.Bitmap after=counter(stage,shot,false);
+        android.graphics.Bitmap reopened=counter(stage,shot,false);
+        int changed=0;
+        for(int y=106;y<139;y++) for(int x=376;x<405;x++) {
+            if(before.getPixel(x,y)!=after.getPixel(x,y)) changed++;
+            require(after.getPixel(x,y)==reopened.getPixel(x,y),"handset reappeared on resume");
+        }
+        require(changed>40,"handset must leave the counter when acquired");
+        // In the cleared native texture, the former antenna position is the same wall
+        // as the adjacent patch. A second handset baked into the backdrop fails here.
+        int antenna=after.getPixel(388,118),wall=after.getPixel(374,118);
+        require(Math.abs(android.graphics.Color.red(antenna)-android.graphics.Color.red(wall))<26,
+                "painted handset remains on the counter");
+        before.recycle(); after.recycle(); reopened.recycle();
+    }
+
+    private static android.graphics.Bitmap counter(StationArt stage,JSONObject shot,boolean available) {
+        stage.showShot(shot,false,false,available);
+        stage.resumeStage(null);
+        android.graphics.Bitmap frame=android.graphics.Bitmap.createBitmap(512,256,android.graphics.Bitmap.Config.ARGB_8888);
+        stage.draw(new android.graphics.Canvas(frame));
+        return frame;
     }
 
     private static void checkChoice(Story story,JSONObject chapter,int step,int option) throws Exception {

@@ -405,7 +405,7 @@ public final class MainActivity extends Activity {
         JSONObject shot=game.currentShot();
         if (shot!=null) {
             int act=shot.optInt("act",game.act());
-            art.showShot(shot,game.has("poweredLamp"),game.has("cupMeasured") && game.step()<9);
+            art.showShot(shot,game.has("poweredLamp"),game.has("cupMeasured") && game.step()<9,!game.has("radio"));
             art.resumeStage(game.state.optJSONObject("staging"));
             if ("exitMemory".equals(shot.optString("focus")))
                 showIllustration(R.drawable.ending_exit_memory,"셔터 반대편의 두 사람");
@@ -467,7 +467,7 @@ public final class MainActivity extends Activity {
         JSONObject previous=game.state.optJSONObject("staging");
         if(previous!=null && panel<0 && previous.optInt("view",-1)==scene+12) closeUp=true;
         if (cup || farMinseo) closeUp=true;
-        art.configure(scene, closeUp, nearby, rider, timedShutter && !game.has("radio"),
+        art.configure(scene, closeUp, nearby, rider, !game.has("radio"),
                 game.has("poweredLamp"), true);
         art.stage(start && intro, route.equals("train") && intro,
                 (currentAct < 4 || route.equals("rider")) && scene == 0, timed, timedShutter, panel == 3 || scene == 2, panel,

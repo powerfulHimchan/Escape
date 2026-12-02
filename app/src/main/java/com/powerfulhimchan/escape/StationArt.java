@@ -67,7 +67,12 @@ final class StationArt extends View {
         platform = load(R.drawable.empty_platform);
         landings = load(R.drawable.landings);
         gateHall = load(R.drawable.gate_hall);
-        counterHall = load(R.drawable.counter_hall);
+        Bitmap counter=load(R.drawable.counter_hall);
+        counterHall=counter.copy(Bitmap.Config.ARGB_8888,true);
+        // Replace the painted handset and its shadow once, in the native artwork.
+        Canvas counterCanvas=new Canvas(counterHall);
+        counterCanvas.drawBitmap(counter,new Rect(554,169,571,202),new Rect(576,169,593,202),null);
+        counter.recycle();
         walkFrames = load(R.drawable.motion_walk);
         awayFrames = load(R.drawable.motion_away);
         runFrames = load(R.drawable.motion_run);
@@ -165,15 +170,15 @@ final class StationArt extends View {
 
     boolean hasDistantCompanion() { return acrossGlass; }
     int castMask() { return (minseo?1:0) | (jian?2:0); }
-    void showShot(JSONObject shot,boolean lampOn,boolean lowWater) {
+    void showShot(JSONObject shot,boolean lampOn,boolean lowWater,boolean radioOnCounter) {
         int view=shot.optInt("view"),cast=shot.optInt("cast");
         String focus=shot.optString("focus");
         boolean shutter="shutterClosed".equals(focus);
         boolean detail=view>=12 && view<24;
         int scene=view<24 ? view%12 : 0;
         boolean clue=focus.equals("record") || focus.equals("print") || focus.equals("desk");
-        configure(scene,detail,(cast&1)!=0,(cast&2)!=0,false,lampOn,!clue && !focus.equals("inside"));
-        close=detail;
+        configure(scene,detail,(cast&1)!=0,(cast&2)!=0,radioOnCounter,lampOn,!clue && !focus.equals("inside"));
+        close=detail && !(scene==10 && hero);
         panel=shutter?1:view>=25?view-25:-1;
         if (focus.equals("upperStairs")) panel=10;
         departing=focus.equals("departure");
@@ -193,7 +198,8 @@ final class StationArt extends View {
         hallEntrance=lockedHall=afterReset=inspectBoard=false;
         setting = scene;
         panel = -1;
-        close = closeUp || scene == 5;
+        // The archive detail is a tabletop insert with no visible walking floor.
+        close = (closeUp && !(scene==10 && showHero)) || scene == 5;
         minseo = withMinseo;
         jian = withJian;
         radio = showRadio;
@@ -297,7 +303,7 @@ final class StationArt extends View {
         org.json.JSONArray props=carry==null?null:carry.optJSONArray("props");
         if(props!=null) for(int i=0;i<props.length();i++) {
             JSONObject data=props.optJSONObject(i);
-            if(data!=null) visibleItems.add(new InteractionArt.Pickup(data));
+            if(data!=null && (radio || !"radio".equals(data.optString("item")))) visibleItems.add(new InteractionArt.Pickup(data));
         }
         for(InteractionArt.Pickup authored:choices) if(authored!=null) {
             for(int i=visibleItems.size()-1;i>=0;i--)
@@ -309,7 +315,19 @@ final class StationArt extends View {
     }
     private float coord(int who,int index,float fallback) {
         org.json.JSONArray actor=carry==null?null:carry.optJSONArray(String.valueOf(who));
-        return actor==null?fallback:actor.optInt(index)/100f;
+        if(actor==null) return fallback;
+        float x=actor.optInt(0)/100f,y=actor.optInt(1)/100f;
+        FloorPlan f=currentFloor();
+        FloorPlan.Exit corrected=null;
+        if (viewId()==35 && x<149 && y<92) corrected=f.first;
+        if (viewId()==29 && x>411 && y<160 || viewId()==30 && x>383 && y<199 ||
+                viewId()==31 && x>409 && y<207 || viewId()==26 && x>446 && y<154) corrected=f.second;
+        if (corrected!=null) {
+            if(index==0) return corrected.endX;
+            if(index==1) return corrected.endY;
+            return f.travelHeight(corrected.endY,corrected,1);
+        }
+        return actor.optInt(index)/100f;
     }
     private boolean orientation(int who) {
         org.json.JSONArray actor=carry==null?null:carry.optJSONArray(String.valueOf(who));
@@ -581,6 +599,31 @@ final class StationArt extends View {
     }
 
     private void person(Canvas c,int who,float x,float y,float h,String pose,float cycle,boolean left) {
+        if (viewId()==24 && !departing && !arriving) {
+            // The diagonal platform edge and the opposite wall meet at the rear column.
+            y=Math.max(y,Math.max(263-.40f*x, .45f*x-3));
+        }
+        h=currentFloor().actorHeight(x,y,h);
+        c.save();
+        clipArchitecture(c,x,y);
+        drawPerson(c,who,x,y,h,pose,cycle,left);
+        c.restore();
+    }
+
+    // Only the painted foreground between the viewer and the walkable lane masks an actor.
+    private final Path kioskLintels=polygon(39,0,486,0,486,101,459,100,409,82,390,76,188,78,141,87,72,105,39,116);
+    private final Path stairLintel=polygon(24,0,260,0,260,9,148,39,92,58,24,77);
+    private final Path stairPost=polygon(83,87,94,85,124,119,125,171,116,175,116,126);
+    private void clipArchitecture(Canvas c,float x,float y) {
+        int view=viewId();
+        if (view==29 && (x<135 || x>404) && y<191) c.clipPath(kioskLintels,android.graphics.Region.Op.DIFFERENCE);
+        if (view==35 && x<211 && y<160) {
+            c.clipPath(stairLintel,android.graphics.Region.Op.DIFFERENCE);
+            c.clipPath(stairPost,android.graphics.Region.Op.DIFFERENCE);
+        }
+    }
+
+    private void drawPerson(Canvas c,int who,float x,float y,float h,String pose,float cycle,boolean left) {
         locate(who,x,y,h,left);
         shadow(c,x,y,h);
         boolean retreat=pose.equals("backstep");
@@ -607,10 +650,14 @@ final class StationArt extends View {
     }
 
     private void stairPerson(Canvas c,float x,float y,float height,float along,int direction,boolean left) {
+        height=currentFloor().actorHeight(x,y,height);
+        c.save();
+        clipArchitecture(c,x,y);
         locate(0,x,y,height,left);
         shadow(c,x,y,height);
         int frame=(int)(along*18)%6;
         sprite(c,stairFrames,6,direction>0?0:1,frame,x,y,height,left);
+        c.restore();
     }
 
     private FloorPlan currentFloor() {
@@ -677,8 +724,10 @@ final class StationArt extends View {
 
     private static final float CONTACT=.62f;
     private void looseItems(Canvas c,float pickupTime) {
+        if ((panel==1 || atShutter) && radio && (selected==null || !selected.item.equals("radio") || pickupTime<CONTACT))
+            interactions.item(c,"radio",389,124);
         for (InteractionArt.Pickup spot:visibleItems) {
-            if (spot==null) continue;
+            if ((panel==1 || atShutter) && spot.item.equals("radio")) continue;
             if (spot.surface.equals("bin")) interactions.bin(c,spot);
             if (spot!=selected || pickupTime<CONTACT) {
                 if (spot.surface.equals("envelope")) {
@@ -795,14 +844,13 @@ final class StationArt extends View {
             float inside=interval(p,pickup?.81f:.69f,1);
             float counterX=pickup?pickupFeetX():x;
             float counterY=pickup?pickupFeetY():y;
-            x=mix(mix(counterX,478,toRamp),459,inside);
-            y=mix(mix(counterY,192,toRamp),137,inside);
+            x=mix(mix(counterX,floor.second.turnX,toRamp),floor.second.endX,inside);
+            y=mix(mix(counterY,floor.second.turnY,toRamp),floor.second.endY,inside);
             pose=inside>0?"awayRight":"runRight";
             cycle=2*toRamp+inside;
             left=inside>0;
         }
         shutter(c,drop);
-        bitmap(c,counterHall,559,170,14,31,384,113,10,21);
         float collectTime=pickup?unit(p/.54f):0;
         if (radio) looseItems(c,collectTime);
         if (pickup && p<=.54f) { collect(c,collectTime); return; }
@@ -841,7 +889,7 @@ final class StationArt extends View {
             c.translate(record?-375:desk?-196:-14,record?-63:desk?-65:-81);
         }
         room(c);
-        if (panel==0) signs.booth(c);
+        if (panel==0) signs.booth(c,details);
         if (panel==6) junctionFixtures(c);
         if (record) signs.gateRecord(c,elapsed);
         if (shotFocus.equals("shutterClosed")) shutter(c,1);
@@ -907,7 +955,7 @@ final class StationArt extends View {
                 room(c);
                 FloorPlan f=currentFloor();
                 float t=interval(p,.38f,.56f),up=interval(p,.56f,.96f);
-                float x=mix(mix(231,177,t),119,up),y=mix(mix(199,151,t),68,up);
+                float x=mix(mix(231,f.first.turnX,t),f.first.endX,up),y=mix(mix(199,f.first.turnY,t),f.first.endY,up);
                 if(up==0) person(c,0,x,y,f.heightAt(y),"awayLeft",t,true);
                 else stairPerson(c,x,y,f.heightAt(y),up,1,true);
                 actorView=viewId();
@@ -937,7 +985,7 @@ final class StationArt extends View {
         boolean left=orientation(0);
         int stair=0;
         if (shotFocus.equals("stairTop")) {
-            x=119; y=68; left=true;
+            x=floor.first.endX; y=floor.first.endY; left=true;
         } else if (shotFocus.equals("officeThreshold")) {
             x=204; y=168;
         } else if (shotFocus.equals("officeSpeaker")) {
@@ -955,9 +1003,10 @@ final class StationArt extends View {
         }
         if (enteringKiosk && !acting && elapsed<860) {
             float t=ease(elapsed/860);
-            float entryX=fromStairs?96:432;
+            FloorPlan.Exit entry=fromStairs?floor.first:floor.second;
+            float entryX=entry.endX;
             x=entryX+(x-entryX)*t;
-            y=167+(y-167)*t;
+            y=mix(entry.endY,y,t);
             pose="walk";
             left=!fromStairs;
             walk=t*1.8f;
@@ -969,11 +1018,16 @@ final class StationArt extends View {
             if (setting==6 && (trainPass || action.equals("disembark") || action.equals("awayLeft"))) first=true;
             if (panel==2 || panel==4) first=action.equals("pick");
             if (action.equals("backstep")) first=false;
+            if ((panel==5 || panel==6) && action.equals("runRight")) first=true;
             FloorPlan.Exit exit=first ? floor.first : floor.second;
             boolean fixture=panel==2;
             boolean travel=travels(action) || fixture || panel==4 && action.equals("pick");
             pose=action;
-            if (action.equals("backstep") && (setting==11 || setting==6 || atShutter)) {
+            if ((panel==5 || panel==6) && action.equals("backstep")) {
+                float t=interval(p,.70f,1);
+                x=mix(x,panel==5?191:304,t); y=mix(y,211,t);
+                pose=t>0?"walk":"hold"; left=true; walk=t*.65f;
+            } else if (action.equals("backstep") && (setting==11 || setting==6 || atShutter)) {
                 float retreat=interval(p,0,.72f);
                 x-=18*retreat;
                 y+=10*retreat;

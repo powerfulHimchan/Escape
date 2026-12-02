@@ -1,6 +1,10 @@
 package com.powerfulhimchan.escape;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 
@@ -31,28 +35,55 @@ final class StationSigns {
             261,104,24,new int[]{0x99ffc46d,0x44e79a40,0x00e79a40},null,android.graphics.Shader.TileMode.CLAMP);
     private final android.graphics.Matrix signPlane=new android.graphics.Matrix();
 
+    private static final int PANEL_W=101, PANEL_H=43;
+    private final Bitmap recordPixels=recordPixels();
+    private final Rect officeTile=new Rect(1026,2,1534,254);
+    private final RectF roomPlane=new RectF(0,0,512,256);
+    private final Path chair=outline(335,105,342,104,354,109,360,119,362,132,375,133,
+            384,139,383,146,365,152,365,163,378,169,380,175,375,176,373,172,364,169,
+            355,178,352,180,349,178,355,171,360,165,359,153,345,151,340,145,337,130);
+    private final Path deskLamp=outline(83,180,85,176,90,175,88,152,87,141,91,134,
+            100,128,103,124,103,121,108,119,113,121,114,125,119,127,123,132,125,135,
+            122,139,101,145,100,140,101,135,95,137,92,143,95,173,105,175,109,179,105,184,89,185);
+
     StationSigns() {
-        signPlane.setPolyToPoly(new float[]{0,0,110,0,110,65,0,65},0,
-                new float[]{399,67,437,80,437,103,399,90},0,4);
+        signPlane.setPolyToPoly(new float[]{0,0,PANEL_W,0,PANEL_W,PANEL_H,0,PANEL_H},0,
+                new float[]{397.8f,68.1f,438.2f,78.3f,438.1f,103.7f,397.8f,89.2f},0,4);
     }
 
-    void booth(Canvas c) {
+    private static Path outline(int... p) {
+        Path shape=new Path();
+        shape.moveTo(p[0],p[1]);
+        for(int i=2;i<p.length;i+=2) shape.lineTo(p[i],p[i+1]);
+        shape.close();
+        return shape;
+    }
+
+    private void furniture(Canvas c,Bitmap office,Path outline,float x,float y,float scale,int cx,int cy) {
+        c.save();
+        c.translate(x,y);
+        c.scale(scale,scale);
+        c.translate(-cx,-cy);
+        c.clipPath(outline);
+        paint.setColor(-1);
+        paint.setFilterBitmap(true);
+        c.drawBitmap(office,officeTile,roomPlane,paint);
+        c.restore();
+    }
+
+    void booth(Canvas c,Bitmap office) {
         c.save();
         c.clipRect(237,77,274,113);
-        paint.setColor(0xffffffff);
+        paint.setColor(-1);
         paint.setShader(boothGlow);
         c.drawCircle(261,104,24,paint);
         paint.setShader(null);
-        // The empty chair catches the lamp on its top edge.
-        rect(c,242,101,251,108,0xff49382e);
-        rect(c,242,101,251,102,0xffae8357);
-        rect(c,243,108,245,113,0xff554137);
-        rect(c,248,108,250,113,0xff554137);
-        line(c,262,110,262,99,0xffb29363,1.4f);
-        rect(c,258,110,266,112,0xff86623f);
-        rect(c,258,97,266,99,0xffb78a4b);
-        rect(c,256,99,268,101,0xffffd996);
-        rect(c,258,101,266,102,0xffffe6af);
+        paint.setColor(0x5a302626);
+        c.drawOval(240,109,254,112,paint);
+        furniture(c,office,chair,246,111.8f,.26f,359,179);
+        paint.setColor(0x50ebb16a);
+        c.drawOval(254,109,272,111.5f,paint);
+        furniture(c,office,deskLamp,262,110.8f,.29f,97,184);
         c.restore();
     }
 
@@ -71,26 +102,52 @@ final class StationSigns {
         rect(c,450,116,453,118,0xffffd28b);
     }
 
+    // Sample the Korean glyphs onto one fixed LED lattice before projecting the whole panel.
+    private static Bitmap recordPixels() {
+        Bitmap mask=Bitmap.createBitmap(PANEL_W,PANEL_H,Bitmap.Config.ARGB_8888);
+        Canvas glyphs=new Canvas(mask);
+        Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+        ink.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        ink.setColor(-1);
+        ink.setTextSize(15);
+        glyphs.drawText("00:11 정차",7,17,ink);
+        glyphs.drawText("하차 인원 0명",7,36,ink);
+        int pitch=4;
+        Bitmap dots=Bitmap.createBitmap(PANEL_W*pitch,PANEL_H*pitch,Bitmap.Config.ARGB_8888);
+        Canvas leds=new Canvas(dots);
+        for(int y=1;y<PANEL_H-1;y++) for(int x=1;x<PANEL_W-1;x++) {
+            int coverage=mask.getPixel(x,y)>>>24;
+            float cx=(x+.5f)*pitch,cy=(y+.5f)*pitch;
+            if(coverage<25) continue;
+            ink.setColor((coverage/3<<24)|0xff993e);
+            leds.drawCircle(cx,cy,2.2f,ink);
+            ink.setColor((Math.min(255,coverage+35)<<24)|0xf1b66a);
+            leds.drawCircle(cx,cy,1.5f,ink);
+        }
+        mask.recycle();
+        return dots;
+    }
+
+    private final RectF displayFace=new RectF(0,0,PANEL_W,PANEL_H);
+    private final android.graphics.LinearGradient glassTint=new android.graphics.LinearGradient(0,0,PANEL_W,PANEL_H,
+            new int[]{0xff382d27,0xff221f22,0xff312827},null,android.graphics.Shader.TileMode.CLAMP);
+
     void gateRecord(Canvas c,float elapsed) {
         c.save();
         c.concat(signPlane);
-        // Smoked glass follows the inset painted into the station wall.
-        c.clipRect(1,1,109,64);
         paint.setColor(-1);
-        paint.setShader(new android.graphics.LinearGradient(0,0,106,65,
-                new int[]{0xee372e28,0xf5232024,0xee312825},null,android.graphics.Shader.TileMode.CLAMP));
-        c.drawRect(1,1,109,64,paint);
+        paint.setShader(glassTint);
+        c.drawRect(displayFace,paint);
         paint.setShader(null);
-        for(int y=4;y<64;y+=3) line(c,2,y,108,y,0x227c6251,.45f);
-        for(int x=4;x<108;x+=3) line(c,x,2,x,63,0x16796252,.45f);
+        for(int y=2;y<PANEL_H;y+=2) line(c,0,y,PANEL_W,y,0x146f5543,.42f);
         int light=Math.round(255*Math.max(0,Math.min(1,(5450-elapsed)/850)));
         if(light>0) {
-            label(c,"00:11 정차",8,27,20,(light<<24)|0xd8a569);
-            label(c,"하차 인원 0명",8,49,16,(light<<24)|0xc0935e);
-            for(int y=7;y<53;y+=2) line(c,6,y,104,y,0x352a2422,.4f);
+            paint.setColor(-1);
+            paint.setAlpha(light);
+            paint.setFilterBitmap(true);
+            c.drawBitmap(recordPixels,null,displayFace,paint);
         }
-        line(c,2,2,106,2,0x65897663,1);
-        line(c,7,61,44,2,0x0fcba581,5);
+        line(c,1,1,PANEL_W-1,1,0x48766352,.55f);
         c.restore();
     }
 
