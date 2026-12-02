@@ -386,10 +386,11 @@ public final class MainActivity extends Activity {
         rewind.setVisibility(!home && game.canRewind() ? View.VISIBLE : View.GONE);
         rewind.setEnabled(!moving);
         if (home) {
-            art.configure(0, false, false, false, false, false, true);
+            art.configure(6, true, false, false, false, false, false);
+            art.focusOn("nightRide");
             showText("선택형 탈출 이야기", getString(R.string.app_name),
-                    "00:11. 막차가 노선도에 없는 역에 멈췄다.\n\n"
-                            + "셔터가 내려오기 시작했다. 어떤 걸 챙기고, 어느 쪽으로 달릴까?", "");
+                    "도윤은 막차에 올라 창가에 앉았다.\n\n"
+                            + "집까지는 두 정거장. 창밖으로 터널의 불빛이 하나씩 지나갔다.", "");
             if (hasSave) {
                 bind(left, "이어하기", () -> {
                     home = false;
@@ -737,7 +738,7 @@ public final class MainActivity extends Activity {
                 game.has("poweredRadio") ? "전원이 들어와 있다. 떨어진 곳에 신호를 보낼 수 있다." : "사용하려면 건전지가 필요하다.",
                 game.has("poweredLamp") ? "손전등에 장착했다." : game.has("poweredRadio") ? "무전기에 장착했다." : "장비 하나에 넣을 수 있다.",
                 game.has("poweredLamp") ? "정전 통로에서 불빛으로 신호를 보낼 수 있다." : "건전지를 넣으면 어두운 통로를 비춘다.",
-                game.has("mark") ? "갈림길에 직접 남긴 표시가 있다." : "옛 출구와 통로를 확인할 수 있다."
+                "접힌 역 안내도다. 옛 출구와 통로를 확인할 수 있다."
         };
         JSONObject origins=game.state.optJSONObject("itemOrigins");
         GridLayout slots = new GridLayout(this);

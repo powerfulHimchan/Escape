@@ -59,7 +59,7 @@ for c in story["chapters"]:
     assert len(tag_entries) == (1 if c["act"] >= 3 else 0)
     assert sum("마지막 빈칸" in b["body"] for b in c["beats"]) == 0
     if c["act"] == 2:
-        entry = next(b for b in c["beats"] if b["title"] == "종이에 남는 것")
+        entry = next(b for b in c["beats"] if b["title"] == "다시 찾을 수 있을까")
         assert "tagSketch" in entry["choices"][0]["effect"] and "tagTime" in entry["choices"][1]["effect"]
         assert c["linkViews"]["2"]["setting"] == 0
 train = next(c for c in story["chapters"] if c["key"] == "train")

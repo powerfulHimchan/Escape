@@ -141,24 +141,29 @@ final class InteractionArt {
     private static final int[] WORDS={142,145,146,142,148,146,151,142,154,146,157,142,160,146,166,144};
     private static float clamp(float t) { return Math.max(0,Math.min(1,t)); }
     boolean gesture(Canvas c,Bitmap cast,String cue,float x,float y,float h,boolean left,float p) {
-        boolean phone=cue.equals("phoneSketch")||cue.equals("phoneNote");
-        boolean note=phone||cue.equals("sketch")||cue.equals("triangle")||cue.equals("write")||cue.equals("writeTime");
-        if (cue.equals("photo")) {
+        boolean phone=cue.equals("phoneSketch")||cue.equals("phoneNote")||cue.equals("phoneRecord");
+        boolean note=cue.equals("sketch")||cue.equals("triangle")||cue.equals("write")||cue.equals("writeTime");
+        if (cue.equals("photo") || phone) {
             float lift=clamp(p/.28f)*clamp((1-p)/.18f);
             float angle=-72*lift;
             float rad=(float)Math.toRadians(angle);
             pickupPose(c,cast,x,y,h,left,angle);
             float gx=x+(left?-1:1)*(ELBOW_X-26*(float)Math.sin(rad)-128)*h/256;
             float gy=y+(ELBOW_Y+26*(float)Math.cos(rad)-256)*h/256;
-            box(c,0xff33313a,gx-4,gy-6,8,7);
-            oval(c,0xffb9ad8e,gx,gy-5,gx+2,gy-3);
-            if (p>.56f && p<.61f) oval(c,0xafffecc7,gx-3,gy-6,gx+4,gy);
+            c.save();
+            c.translate(gx,gy);
+            c.scale(h/150f,h/150f);
+            box(c,0xff33313a,-4,-8,8,10);
+            box(c,0xff9caeaf,-3,-7,6,7);
+            if (cue.equals("phoneRecord")) oval(c,0xffac5044,-1,-5,2,-2);
+            if (cue.equals("photo") && p>.56f && p<.61f) oval(c,0xafffecc7,-3,-6,4,0);
+            c.restore();
             return true;
         }
         if (!note && !cue.equals("knock") && !cue.equals("inspect") && !cue.equals("file")
                 && !cue.equals("insert") && !cue.equals("cup")) return false;
         float t=clamp((p-.18f)/.60f),lift=clamp(p/.18f)*clamp((1-p)/.2f);
-        int[] path=cue.equals("sketch")?ROUTE:cue.equals("triangle")||cue.equals("phoneSketch")?TRIANGLE:WORDS;
+        int[] path=cue.equals("sketch")?ROUTE:cue.equals("triangle")?TRIANGLE:WORDS;
         int segments=path.length/2-1;
         c.save(); c.translate(x,y); c.scale((left?-h:h)/256f,h/256f); c.translate(-128,-256);
         float tipX=149,tipY=141;
@@ -172,11 +177,11 @@ final class InteractionArt {
         else if(cue.equals("cup")) tipY=116+32*t;
         else if(cue.equals("insert")) tipX+=15*t;
         else tipY+=9*t;
-        float handX=101+(tipX-(note&&!phone?5:0)-101)*lift,handY=176+(tipY-176)*lift;
+        float handX=101+(tipX-(note?5:0)-101)*lift,handY=176+(tipY-176)*lift;
         arm(c,cast,handX,handY);
         if(note) {
-            box(c,phone?0xff27323b:0xff7b6b53,137,135,36,24);
-            box(c,phone?0xffb5d2cd:0xffe2d0a7,139,137,32,20);
+            box(c,0xff7b6b53,137,135,36,24);
+            box(c,0xffe2d0a7,139,137,32,20);
             paint.setColor(0xff37434a); paint.setStrokeWidth(1.8f);
             if(cue.equals("writeTime")) {
                 paint.setTextSize(11); c.save(); c.clipRect(139,137,140+29*t,157);
@@ -186,7 +191,7 @@ final class InteractionArt {
                 if(f==0) break;
                 c.drawLine(path[k],path[k+1],path[k]+(path[k+2]-path[k])*f,path[k+1]+(path[k+3]-path[k+1])*f,paint);
             }
-            if(lift>.98f && !phone) c.drawLine(handX-2,handY-5,tipX,tipY,paint);
+            if(lift>.98f) c.drawLine(handX-2,handY-5,tipX,tipY,paint);
             box(c,0xffc19470,handX-2,handY-1,4,3);
         } else if(cue.equals("file") && t<1) box(c,0xffd4c5a7,handX,handY-8,13,9);
         else if(cue.equals("insert") && t<.85f) item(c,"battery",handX,handY);

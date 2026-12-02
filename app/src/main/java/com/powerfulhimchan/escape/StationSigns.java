@@ -2,8 +2,6 @@ package com.powerfulhimchan.escape;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Path;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -31,60 +29,13 @@ final class StationSigns {
         paint.setTextSize(size);
         c.drawText(text,x,y,paint);
     }
-    private final android.graphics.RadialGradient boothGlow=new android.graphics.RadialGradient(
-            261,104,24,new int[]{0x99ffc46d,0x44e79a40,0x00e79a40},null,android.graphics.Shader.TileMode.CLAMP);
     private final android.graphics.Matrix signPlane=new android.graphics.Matrix();
 
     private static final int PANEL_W=101, PANEL_H=43;
     private final Bitmap recordPixels=recordPixels();
-    private final Rect officeTile=new Rect(1026,2,1534,254);
-    private final RectF roomPlane=new RectF(0,0,512,256);
-    private final Path chair=outline(335,105,342,104,354,109,360,119,362,132,375,133,
-            384,139,383,146,365,152,365,163,378,169,380,175,375,176,373,172,364,169,
-            355,178,352,180,349,178,355,171,360,165,359,153,345,151,340,145,337,130);
-    private final Path deskLamp=outline(83,180,85,176,90,175,88,152,87,141,91,134,
-            100,128,103,124,103,121,108,119,113,121,114,125,119,127,123,132,125,135,
-            122,139,101,145,100,140,101,135,95,137,92,143,95,173,105,175,109,179,105,184,89,185);
-
     StationSigns() {
         signPlane.setPolyToPoly(new float[]{0,0,PANEL_W,0,PANEL_W,PANEL_H,0,PANEL_H},0,
                 new float[]{397.8f,68.1f,438.2f,78.3f,438.1f,103.7f,397.8f,89.2f},0,4);
-    }
-
-    private static Path outline(int... p) {
-        Path shape=new Path();
-        shape.moveTo(p[0],p[1]);
-        for(int i=2;i<p.length;i+=2) shape.lineTo(p[i],p[i+1]);
-        shape.close();
-        return shape;
-    }
-
-    private void furniture(Canvas c,Bitmap office,Path outline,float x,float y,float scale,int cx,int cy) {
-        c.save();
-        c.translate(x,y);
-        c.scale(scale,scale);
-        c.translate(-cx,-cy);
-        c.clipPath(outline);
-        paint.setColor(-1);
-        paint.setFilterBitmap(true);
-        c.drawBitmap(office,officeTile,roomPlane,paint);
-        c.restore();
-    }
-
-    void booth(Canvas c,Bitmap office) {
-        c.save();
-        c.clipRect(237,77,274,113);
-        paint.setColor(-1);
-        paint.setShader(boothGlow);
-        c.drawCircle(261,104,24,paint);
-        paint.setShader(null);
-        paint.setColor(0x5a302626);
-        c.drawOval(240,109,254,112,paint);
-        furniture(c,office,chair,246,111.8f,.26f,359,179);
-        paint.setColor(0x50ebb16a);
-        c.drawOval(254,109,272,111.5f,paint);
-        furniture(c,office,deskLamp,262,110.8f,.29f,97,184);
-        c.restore();
     }
 
     void pillarAndSpeaker(Canvas c) {

@@ -16,7 +16,7 @@ import org.json.JSONObject;
 /** All actors, props and backgrounds use the same 512 x 256 stage. */
 final class StationArt extends View {
     static final int ACTION_MS = 1250;
-    private final Bitmap rooms, details, cast, steps, concourse, platform, landings, gateHall, counterHall;
+    private final Bitmap rooms, details, cast, steps, concourse, platform, landings, gateHall, counterHall, emptyBooth;
     private final Bitmap walkFrames, awayFrames, runFrames, stairFrames;
     private final Paint paint = new Paint();
     private final Rect source = new Rect();
@@ -67,6 +67,7 @@ final class StationArt extends View {
         platform = load(R.drawable.empty_platform);
         landings = load(R.drawable.landings);
         gateHall = load(R.drawable.gate_hall);
+        emptyBooth = load(R.drawable.empty_booth);
         Bitmap counter=load(R.drawable.counter_hall);
         counterHall=counter.copy(Bitmap.Config.ARGB_8888,true);
         // Replace the painted handset and its shadow once, in the native artwork.
@@ -336,6 +337,15 @@ final class StationArt extends View {
     private void locate(int who,float x,float y,float h,boolean left) {
         actorX[who]=x; actorY[who]=y; actorH[who]=h; facingLeft[who]=left;
     }
+    private void drawWindowLight(Canvas c, float x, int left, int right, int y) {
+        if (x >= right || x + 13 <= left) return;
+        c.save();
+        c.clipRect(left, y, right, y + 3);
+        paint.setColor(0x469c967c);
+        c.drawRect(x, y, x + 13, y + 2, paint);
+        c.restore();
+    }
+
     private void fullImage(Canvas c, Bitmap image) {
         bitmap(c,image,0,0,image.getWidth(),image.getHeight(),0,0,512,256);
     }
@@ -880,16 +890,31 @@ final class StationArt extends View {
             if (elapsed<780) postInvalidateOnAnimation();
             return;
         }
+        if (shotFocus.equals("desk")) {
+            fullImage(c, emptyBooth);
+            c.restore();
+            return;
+        }
+        if (shotFocus.equals("nightRide")) {
+            room(c);
+            // Passing tunnel lights are seen only through the dark window glass.
+            float x = (elapsed % 2600f) / 2600f * 220f - 16f;
+            drawWindowLight(c, x, 63, 87, 89);
+            drawWindowLight(c, x, 153, 181, 94);
+            drawWindowLight(c, x, 201, 225, 95);
+            c.restore();
+            postInvalidateDelayed(65);
+            return;
+        }
         boolean record=shotFocus.equals("record");
         boolean handprint=shotFocus.equals("print");
-        boolean desk=shotFocus.equals("desk");
-        if (record || handprint || desk) {
-            int width=record?83:desk?124:139;
+        if (record || handprint) {
+            int width=record?83:139;
             c.scale(512f/width,512f/width);
-            c.translate(record?-375:desk?-196:-14,record?-63:desk?-65:-81);
+            c.translate(record?-375:-14,record?-63:-81);
         }
         room(c);
-        if (panel==0) signs.booth(c,details);
+        if (panel==0) bitmap(c,emptyBooth,395,93,377,309,237,77,37,36);
         if (panel==6) junctionFixtures(c);
         if (record) signs.gateRecord(c,elapsed);
         if (shotFocus.equals("shutterClosed")) shutter(c,1);
