@@ -135,7 +135,7 @@ def reach_shutter(right_path=False, inspect_train=False):
     return upper
 
 
-adb("install", "-r", "AfterLastTrain-0.10.0.apk")
+adb("install", "-r", "AfterLastTrain-0.10.1.apk")
 adb("install","-r","app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")
 engine = adb("shell","am","instrument","-w","-r","com.powerfulhimchan.escape.test/com.powerfulhimchan.escape.SceneChecks").decode()
 assert "INSTRUMENTATION_CODE: -1" in engine and "11 memories" in engine, engine
@@ -149,6 +149,7 @@ capture("Pickup")
 chosen = await_state(lambda state: state["step"] == 2)
 assert chosen["flags"].get("radio") and len(chosen["log"]) == 2
 find("계속")
+capture("CounterAfterPickup")
 tap("소지품")
 tap("무전기")
 find("사용하려면 건전지가 필요하다.")
@@ -163,6 +164,7 @@ assert art_pixels() != early, "Shutter did not move inside the scene"
 capture("Closing")
 expired = await_state(lambda state: state["step"] == 2)
 assert expired["flags"].get("detour") and not expired["flags"].get("radio")
+capture("CounterAfterTimeout")
 assert len(expired["log"]) == 2 and expired["log"][-1]["label"] == "시간 안에 고르지 못함"
 adb("shell", "pm", "clear", PACKAGE)
 reach_shutter()
@@ -227,6 +229,19 @@ def at(act, branch, step, page="choice", flags=None, log=None):
 def visible_text():
     return " ".join(node.get("text", "") for node in ui_tree().iter("node"))
 
+
+at(1, 0, 2)
+tap("오른쪽 방향표를 따라 빠져나간다")
+find("계속")
+capture("KioskPassage")
+at(1, 0, 3)
+tap("발소리가 지나가면 조용히 계단을 오른다")
+find("계속")
+capture("SpeakerUpperLanding")
+at(1, 0, 6)
+tap("기둥 뒤에서 상대가 지나가길 기다린다")
+find("계속")
+capture("PillarWaiting")
 
 at(1, 0, 4)
 tap("안내판에 넣어 숨은 통로를 확인한다")
