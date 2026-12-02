@@ -31,7 +31,9 @@ def find(label):
             if label in (node.get("text"), node.get("content-desc")):
                 return tuple(map(int, re.findall(r"\d+", node.attrib["bounds"])))
         time.sleep(.4)
-    raise AssertionError(label)
+    visible = [(n.get("package"), n.get("text"), n.get("content-desc")) for n in ui_tree().iter("node")]
+    crash = adb("logcat", "-b", "crash", "-d", "-t", "50").decode(errors="replace")
+    raise AssertionError((label, visible, crash))
 
 
 def tap(label):
@@ -79,7 +81,9 @@ def art_pixels():
 
 
 def reach_shutter(right_path=False, inspect_train=False):
-    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    adb("shell", "am", "start", "-S", "-W", "-n", PACKAGE + "/.MainActivity")
     find("이야기 시작")
     capture("Title")
     tap("이야기 시작")
@@ -140,6 +144,8 @@ adb("install","-r","app/build/outputs/apk/androidTest/debug/app-debug-androidTes
 engine = adb("shell","am","instrument","-w","-r","com.powerfulhimchan.escape.test/com.powerfulhimchan.escape.SceneChecks").decode()
 assert "INSTRUMENTATION_CODE: -1" in engine and "11 memories" in engine, engine
 print(engine, flush=True)
+# Start the clean-install scenario after the instrumentation process has exited.
+adb("shell", "pm", "clear", PACKAGE)
 upper = reach_shutter(inspect_train=True)
 time.sleep(.35)
 capture("Shutter")
