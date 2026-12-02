@@ -178,7 +178,7 @@ final class StationArt extends View {
         int scene=view<24 ? view%12 : 0;
         boolean clue=focus.equals("record") || focus.equals("print") || focus.equals("desk");
         configure(scene,detail,(cast&1)!=0,(cast&2)!=0,radioOnCounter,lampOn,!clue && !focus.equals("inside"));
-        close=detail;
+        close=detail && !(scene==10 && hero);
         panel=shutter?1:view>=25?view-25:-1;
         if (focus.equals("upperStairs")) panel=10;
         departing=focus.equals("departure");
@@ -198,7 +198,8 @@ final class StationArt extends View {
         hallEntrance=lockedHall=afterReset=inspectBoard=false;
         setting = scene;
         panel = -1;
-        close = closeUp || scene == 5;
+        // The archive detail is a tabletop insert with no visible walking floor.
+        close = (closeUp && !(scene==10 && showHero)) || scene == 5;
         minseo = withMinseo;
         jian = withJian;
         radio = showRadio;
@@ -598,6 +599,10 @@ final class StationArt extends View {
     }
 
     private void person(Canvas c,int who,float x,float y,float h,String pose,float cycle,boolean left) {
+        if (viewId()==24 && !departing && !arriving) {
+            // The diagonal platform edge and the opposite wall meet at the rear column.
+            y=Math.max(y,Math.max(263-.40f*x, .45f*x-3));
+        }
         h=currentFloor().actorHeight(x,y,h);
         c.save();
         clipArchitecture(c,x,y);
