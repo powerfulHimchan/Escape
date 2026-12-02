@@ -139,7 +139,7 @@ def reach_shutter(right_path=False, inspect_train=False):
     return upper
 
 
-adb("install", "-r", "AfterLastTrain-0.10.1.apk")
+adb("install", "-r", "AfterLastTrain-0.11.0.apk")
 adb("install","-r","app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")
 engine = adb("shell","am","instrument","-w","-r","com.powerfulhimchan.escape.test/com.powerfulhimchan.escape.SceneChecks").decode()
 assert "INSTRUMENTATION_CODE: -1" in engine and "11 memories" in engine, engine
@@ -284,7 +284,7 @@ tap("계속")
 find("역무실")
 tap("계속")
 find("방송 장비")
-tap("녹음된 안내 방송을 듣고 시작 시각을 적는다")
+tap("녹음된 안내 방송의 시작 시각을 확인한다")
 assert await_state(lambda s: s["step"] == 1)["flags"]["clock"]
 
 at(2, 1, 0)
@@ -334,10 +334,14 @@ def action_frame(act, branch, step, label, name, delay, button=None):
     chosen = await_state(lambda state: state["step"] == step+1)
     assert chosen["log"][-1]["label"] == label, chosen
 
-action_frame(2,0,5,"기록표에 지금 위치를 그린다","TagSketch",.67)
-action_frame(2,0,5,"기록표에 막차가 멈춘 시각을 적는다","TagTime",.67)
+action_frame(2,0,5,"기둥 번호와 돌아갈 길을 한 장에 찍는다","TagSketch",.67)
+action_frame(2,0,5,"방송이 시작될 때 벽시계를 찍는다","TagTime",.67)
 action_frame(1,0,2,"왼쪽으로 빠지며 안내도를 줍는다","FloorMap",1.01)
 action_frame(2,0,1,"안내도를 들고 간다","DeskMap",1.01,upper)
+
+for flag, fragment in [("junctionPhoto","갈림길 사진을 열었다"),("broadcastPhoto","벽시계 사진을 열었다")]:
+    at(3, 0, 4, flags={flag: True})
+    assert fragment in visible_text()
 
 # Read a 0.5 save with only its original choice label to recover the surviving note.
 at(3, 0, 4, log=[{"act": 2, "label": "표찰 한 칸에 정차 시각을 쓴다"}])

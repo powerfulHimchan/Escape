@@ -6,7 +6,7 @@ import org.json.JSONObject;
 
 final class Game {
     private static final String[] TURN_SIGNALS = {
-            "radio", "poweredRadio", "poweredLamp", "map", "mark", "proofPlace",
+            "radio", "poweredRadio", "poweredLamp", "map", "routeRecord", "mark", "proofPlace",
             "proofTime", "promise", "trust", "code", "warned", "riderHelp", "signal", "detour"
     };
 
@@ -235,6 +235,8 @@ final class Game {
     }
 
     String tagNote() {
+        if (has("junctionPhoto")) return "도윤은 갈림길 사진을 열었다. 기둥 번호 옆으로 꺾인 통로가 눈앞의 모퉁이와 같았다.";
+        if (has("broadcastPhoto")) return "도윤은 ‘방송 시작’이라고 저장한 벽시계 사진을 열었다. 사진 속 바늘과 지금 시각을 비교했다.";
         boolean sketch=has("tagSketch"), time=has("tagTime");
         if (!sketch && !time) {
             JSONArray log=state.optJSONArray("log");
