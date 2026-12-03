@@ -12,6 +12,14 @@ final class FloorPlan {
         Exit(int ax, int ay, int bx, int by, int stairs,int height,int width) {
             turnX=ax; turnY=ay; endX=bx; endY=by; this.stairs=stairs; clearHeight=height; clearWidth=width;
         }
+
+        boolean onLastLeg(float x,float y) {
+            float dx=endX-turnX, dy=endY-turnY;
+            float length=dx*dx+dy*dy;
+            if (length==0) return Math.hypot(x-endX,y-endY)<1;
+            float t=((x-turnX)*dx+(y-turnY)*dy)/length;
+            return t>=0 && t<=1.001f && Math.hypot(x-turnX-t*dx,y-turnY-t*dy)<1;
+        }
     }
 
     private static Exit via(int x,int y,int endX,int endY) { return new Exit(x,y,endX,endY,0,0,0); }
@@ -63,7 +71,7 @@ final class FloorPlan {
     }
 
     // Wide room atlas, then detail atlas, empty platform and the illustrated story panels.
-    static final FloorPlan SHUTTER=floor(271,218,137,.60f,via(164,201,147,142),door(479,211,474,171,84,37));
+    static final FloorPlan SHUTTER=floor(271,218,137,.60f,via(164,201,147,142),via(479,211,474,171));
     private static final FloorPlan[] ROOMS = {
         floor(278,204,76,0.32f,door(237,180,216,151,58,28),via(341,183,404,178)),
         floor(269,203,84,0.35f,via(213,171,166,151),via(335,192,409,182)),

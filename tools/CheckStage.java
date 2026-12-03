@@ -28,6 +28,12 @@ public final class CheckStage {
             }
         }
         FloorPlan floor=FloorPlan.SHUTTER;
+        FloorPlan.Exit ramp=floor.second;
+        float ratio=floor.actorHeight(ramp.endX,ramp.endY,floor.heightAt(ramp.endY))/floor.standingHeight;
+        require(ratio>.75f && ratio<.90f,"open ramp should follow the hall perspective");
+        require(ramp.onLastLeg((ramp.turnX+ramp.endX)/2f,(ramp.turnY+ramp.endY)/2f)
+                && ramp.onLastLeg(ramp.endX,ramp.endY) && !ramp.onLastLeg(floor.x,floor.y),
+                "continuing on the ramp must not send the actor back to the entrance");
         for (float decision : new float[]{0,.5f,.99999f,1}) {
             float previous=0;
             for (int ms=0;ms<=1750;ms++) {

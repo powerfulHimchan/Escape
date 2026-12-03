@@ -31,9 +31,10 @@ final class StationSigns {
     }
     private final android.graphics.Matrix signPlane=new android.graphics.Matrix();
 
-    private static final int PANEL_W=101, PANEL_H=43;
-    private final Bitmap recordPixels=recordPixels();
-    StationSigns() {
+    private static final int PANEL_W=112, PANEL_H=43;
+    private final Bitmap recordPixels;
+    StationSigns(Bitmap mask) {
+        recordPixels=recordPixels(mask);
         signPlane.setPolyToPoly(new float[]{0,0,PANEL_W,0,PANEL_W,PANEL_H,0,PANEL_H},0,
                 new float[]{397.8f,68.1f,438.2f,78.3f,438.1f,103.7f,397.8f,89.2f},0,4);
     }
@@ -48,21 +49,28 @@ final class StationSigns {
         for (int y=123;y<=128;y+=2) line(c,447,y,454,y+2,0xff272831,1);
     }
 
+    void kioskHallArrow(Canvas c) {
+        c.save();
+        c.translate(396,58);
+        c.skew(0,.31f);
+        rect(c,0,0,31,11,0xff4e4541);
+        rect(c,1,1,30,10,0xff393630);
+        label(c,"대합실",2,8,6,0xffccae7e);
+        line(c,22,5,28,5,BRASS,1);
+        line(c,25,2,28,5,BRASS,1);
+        line(c,25,8,28,5,BRASS,1);
+        c.restore();
+    }
+
     void distantLamp(Canvas c) {
         rect(c,449,116,455,119,0x77e7a354);
         rect(c,450,116,453,118,0xffffd28b);
     }
 
     // Sample the Korean glyphs onto one fixed LED lattice before projecting the whole panel.
-    private static Bitmap recordPixels() {
-        Bitmap mask=Bitmap.createBitmap(PANEL_W,PANEL_H,Bitmap.Config.ARGB_8888);
-        Canvas glyphs=new Canvas(mask);
+    private static Bitmap recordPixels(Bitmap mask) {
+        // record_glyphs is the two captions rasterized at DungGeunMo's native 16px grid.
         Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
-        ink.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        ink.setColor(-1);
-        ink.setTextSize(15);
-        glyphs.drawText("00:11 정차",7,17,ink);
-        glyphs.drawText("하차 인원 0명",7,36,ink);
         int pitch=4;
         Bitmap dots=Bitmap.createBitmap(PANEL_W*pitch,PANEL_H*pitch,Bitmap.Config.ARGB_8888);
         Canvas leds=new Canvas(dots);

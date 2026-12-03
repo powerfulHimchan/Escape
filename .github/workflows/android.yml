@@ -32,8 +32,8 @@ jobs:
           javac -d "$RUNNER_TEMP/stage-check" "$stage/FloorPlan.java" "$stage/ShutterPass.java" tools/CheckStage.java
           java -cp "$RUNNER_TEMP/stage-check" com.powerfulhimchan.escape.CheckStage
           gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
-          cp app/build/outputs/apk/debug/app-debug.apk AfterLastTrain-0.11.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose AfterLastTrain-0.11.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk AfterLastTrain-0.11.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose AfterLastTrain-0.11.1.apk
       - name: Enable emulator acceleration
         run: sudo chmod a+rw /dev/kvm
       - uses: ReactiveCircus/android-emulator-runner@v2
@@ -46,9 +46,9 @@ jobs:
           script: python3 tools/check_startup.py
       - uses: actions/upload-artifact@v4
         with:
-          name: AfterLastTrain-0.11.0
+          name: AfterLastTrain-0.11.1
           path: |
-            AfterLastTrain-0.11.0.apk
+            AfterLastTrain-0.11.1.apk
             Escape-*.png
           if-no-files-found: error
   publish:
@@ -60,15 +60,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: AfterLastTrain-0.11.0
+          name: AfterLastTrain-0.11.1
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
-          if gh release view v0.11.0 --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload v0.11.0 AfterLastTrain-0.11.0.apk Escape-*.png --repo "$REPO" --clobber
+          if gh release view v0.11.1 --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload v0.11.1 AfterLastTrain-0.11.1.apk Escape-*.png --repo "$REPO" --clobber
           else
-            gh release create v0.11.0 AfterLastTrain-0.11.0.apk Escape-*.png --repo "$REPO" --target "$SHA" --title '막차가 떠난 뒤 0.11.0' --notes '달리는 막차에서 이야기를 시작합니다. 빈 창구 원화를 새로 적용하고, 휴대폰으로 위치와 방송 단서를 기록하도록 분기를 다듬었습니다.'
+            gh release create v0.11.1 AfterLastTrain-0.11.1.apk Escape-*.png --repo "$REPO" --target "$SHA" --title '막차가 떠난 뒤 0.11.1' --notes '매점과 후반 분기의 이동 방향, 비탈 통로에서 보이는 인물의 크기를 조정했습니다. 빈 창구 원화와 정차 기록 전광판 글꼴을 교체했습니다.'
           fi

@@ -54,10 +54,11 @@ final class StationArt extends View {
     private boolean departing, arriving, emptyPlatform, atShutter, counterChoice, timedScene, callLight;
     private long entered, started = -1;
     private float closed, closedAtChoice;
-    private boolean timing, enteringKiosk, fromStairs, opensDuringTimer;
+    private boolean timing, enteringKiosk, opensDuringTimer;
 
     StationArt(Context context) {
         super(context);
+        signs=new StationSigns(load(R.drawable.record_glyphs));
         rooms = load(R.drawable.station);
         details = load(R.drawable.detail);
         cast = load(R.drawable.cast);
@@ -95,7 +96,7 @@ final class StationArt extends View {
         return p;
     }
 
-    private final StationSigns signs=new StationSigns();
+    private final StationSigns signs;
     private boolean hallEntrance, lockedHall, afterReset, inspectBoard;
 
     void storyTransition(boolean hall,boolean locked,boolean returning,boolean board) {
@@ -227,9 +228,8 @@ final class StationArt extends View {
         callLight = calling;
     }
 
-    void enterKiosk(boolean stairs) {
-        enteringKiosk=true;
-        fromStairs=stairs;
+    void enterKiosk() {
+        enteringKiosk=carry==null || carry.optJSONArray("0")==null;
     }
 
     int actionDuration() {
@@ -328,6 +328,7 @@ final class StationArt extends View {
             if(index==1) return corrected.endY;
             return f.travelHeight(corrected.endY,corrected,1);
         }
+        if (index==2 && viewId()==26 && f.second.onLastLeg(x,y)) return f.heightAt(y);
         return actor.optInt(index)/100f;
     }
     private boolean orientation(int who) {
@@ -674,7 +675,18 @@ final class StationArt extends View {
         return atShutter || panel==1 ? FloorPlan.SHUTTER : FloorPlan.of(viewId());
     }
 
-    private void companion(Canvas c, int who, float x, boolean acting, String cue, float p) {
+    private FloorPlan.Exit exitFor(FloorPlan floor,String cue,boolean trainPass) {
+        boolean first = cue.endsWith("Left") || cue.equals("left") || cue.equals("ascend");
+        // A single doorway serves both choices at the street and train thresholds.
+        if ((setting==7 && close || setting==11) && panel < 0) first = setting==11 && !close;
+        if (setting==6 && (trainPass || cue.equals("disembark") || cue.equals("awayLeft"))) first=true;
+        if (panel==2 || panel==4) first=cue.equals("pick");
+        if (cue.equals("backstep")) first=false;
+        if ((panel==5 || panel==6) && cue.equals("runRight")) first=true;
+        return first ? floor.first : floor.second;
+    }
+
+    private void companion(Canvas c, int who, float x, boolean acting, String cue, float p, boolean trainPass) {
         String pose = acting ? cue : "hold";
         FloorPlan floor=currentFloor();
         if (pose.equals("backstep") && (setting==11 || setting==6 || atShutter)) {
@@ -683,10 +695,7 @@ final class StationArt extends View {
             person(c,who,x-18*t,y,floor.heightAt(y)*(who==1?.94f:.98f),pose,t*.8f,false);
             return;
         }
-        boolean first=pose.endsWith("Left");
-        if (setting==7 && close && panel<0) first=false;
-        if ((setting==6 && close || setting==11) && travels(pose)) first=setting==6 || !close;
-        FloorPlan.Exit exit=first?floor.first:floor.second;
+        FloorPlan.Exit exit=exitFor(floor,pose,trainPass);
         float y=emptyPlatform ? (who==1?193:231) : 188;
         if(emptyPlatform) x=who==1?318:207;
         x=coord(who,0,x); y=coord(who,1,y);
@@ -698,13 +707,18 @@ final class StationArt extends View {
         }
         // Follow through the same opening a fraction of a stride behind the leader.
         float along=travels(pose)?ease((p-.10f*who)/(1-.10f*who)):0;
-        float turn=Math.min(1,along*2), through=Math.max(0,along*2-1);
-        float endX=x+(exit.turnX-x)*turn+(exit.endX-exit.turnX)*through;
-        float endY=y+(exit.turnY-y)*turn+(exit.endY-exit.turnY)*through;
-        boolean left=along<.5f?exit.turnX<x:exit.endX<exit.turnX;
+        boolean direct=exit.onLastLeg(x,y);
+        float turnX=direct?x:exit.turnX, turnY=direct?y:exit.turnY;
+        float turn=Math.min(1,along*2), through=direct?along:Math.max(0,along*2-1);
+        float endX=x+(turnX-x)*turn+(exit.endX-turnX)*through;
+        float endY=y+(turnY-y)*turn+(exit.endY-turnY)*through;
+        boolean left=through>0?exit.endX<turnX:turnX<x;
         float h=floor.travelHeight(endY,exit,through)*(who==1?.94f:.98f);
-        float distance=turn*(float)Math.hypot(exit.turnX-x,exit.turnY-y)
-                +through*(float)Math.hypot(exit.endX-exit.turnX,exit.endY-exit.turnY);
+        float distance=turn*(float)Math.hypot(turnX-x,turnY-y)
+                +through*(float)Math.hypot(exit.endX-turnX,exit.endY-turnY);
+        if (travels(pose) && Math.hypot(x-exit.endX,y-exit.endY)<1) {
+            pose="hold"; left=orientation(who);
+        }
         person(c,who,endX,endY,along==0?coord(who,2,h):h,pose,travels(pose)?distance/(floor.standingHeight*.75f):p,along>0?left:orientation(who));
     }
 
@@ -914,7 +928,7 @@ final class StationArt extends View {
             c.translate(record?-375:-14,record?-63:-81);
         }
         room(c);
-        if (panel==0) bitmap(c,emptyBooth,395,93,377,309,237,77,37,36);
+        if (panel==0) bitmap(c,emptyBooth,412,153,377,309,237,77,37,36);
         if (panel==6) junctionFixtures(c);
         if (record) signs.gateRecord(c,elapsed);
         if (shotFocus.equals("shutterClosed")) shutter(c,1);
@@ -930,6 +944,7 @@ final class StationArt extends View {
         if (hallEntrance) drawHallEntrance(c,lockedHall && (!acting || p<.58f));
         if (!counterChoice) {
             if (panel==4) {
+                signs.kioskHallArrow(c);
                 // Restore bare tile beneath the folded map painted into the kiosk panel.
                 bareKioskTile(c);
             }
@@ -1028,23 +1043,15 @@ final class StationArt extends View {
         }
         if (enteringKiosk && !acting && elapsed<860) {
             float t=ease(elapsed/860);
-            FloorPlan.Exit entry=fromStairs?floor.first:floor.second;
-            float entryX=entry.endX;
-            x=entryX+(x-entryX)*t;
-            y=mix(entry.endY,y,t);
-            pose="walk";
-            left=!fromStairs;
+            // Both lower paths meet on the near landing; the side passages lead onward.
+            x=mix(225,x,t);
+            y=mix(244,y,t);
+            pose="awayRight";
+            left=false;
             walk=t*1.8f;
         }
         if(acting) {
-            boolean first = action.endsWith("Left") || action.equals("left") || action.equals("ascend");
-            // A single doorway serves both choices at the street and train thresholds.
-            if ((setting==7 && close || setting==11) && panel < 0) first = setting==11 && !close;
-            if (setting==6 && (trainPass || action.equals("disembark") || action.equals("awayLeft"))) first=true;
-            if (panel==2 || panel==4) first=action.equals("pick");
-            if (action.equals("backstep")) first=false;
-            if ((panel==5 || panel==6) && action.equals("runRight")) first=true;
-            FloorPlan.Exit exit=first ? floor.first : floor.second;
+            FloorPlan.Exit exit=exitFor(floor,action,trainPass);
             boolean fixture=panel==2;
             boolean travel=travels(action) || fixture || panel==4 && action.equals("pick");
             pose=action;
@@ -1061,17 +1068,21 @@ final class StationArt extends View {
                 float f=ease(p);
                 x=mix(x,345,f); y=mix(y,181,f);
                 pose="awayRight"; walk=f*1.4f;
+            } else if(travel && Math.hypot(x-exit.endX,y-exit.endY)<1) {
+                pose=fixture?action:"hold";
             } else if(travel) {
+                boolean direct=exit.onLastLeg(x,y);
+                float turnX=direct?x:exit.turnX, turnY=direct?y:exit.turnY;
                 float t=ease(unit(travelTime/(fixture ? .74f : 1f)));
-                float length1=(float)Math.hypot(exit.turnX-x,exit.turnY-y);
-                float length2=(float)Math.hypot(exit.endX-exit.turnX,exit.endY-exit.turnY);
+                float length1=(float)Math.hypot(turnX-x,turnY-y);
+                float length2=(float)Math.hypot(exit.endX-turnX,exit.endY-turnY);
                 float corner=length1/Math.max(.001f,length1+length2);
                 boolean last=t>=corner;
                 float f=last ? (t-corner)/Math.max(.001f,1-corner) : t/Math.max(.001f,corner);
                 passage=exit;
                 approach=last?f:0;
-                float ax=last?exit.turnX:x, ay=last?exit.turnY:y;
-                float bx=last?exit.endX:exit.turnX, by=last?exit.endY:exit.turnY;
+                float ax=last?turnX:x, ay=last?turnY:y;
+                float bx=last?exit.endX:turnX, by=last?exit.endY:turnY;
                 left=bx<ax;
                 x=ax+(bx-ax)*f;
                 stair=last ? exit.stairs : 0;
@@ -1106,8 +1117,8 @@ final class StationArt extends View {
             x=mix(floor.x,119,t); y=mix(floor.y,203,t); left=true;
             pose=p<.62f?"walk":"cup"; walk=p<.62f?1.5f*t:unit((p-.62f)/.38f);
         }
-        if(minseo && !acrossGlass) companion(c,1,setting==5?172:309,acting,minseoAction,travelTime);
-        if(jian) companion(c,2,164,acting,jianAction,travelTime);
+        if(minseo && !acrossGlass) companion(c,1,setting==5?172:309,acting,minseoAction,travelTime,trainPass);
+        if(jian) companion(c,2,164,acting,jianAction,travelTime,trainPass);
         if(lamp && setting==5){c.save();c.translate(x,y);paint.setColor(0x58ffe1a1);c.drawPath(beam,paint);c.restore();}
         if (hero && selected!=null && acting && panel==2) supplyAction(c,p);
         else if (hero && selected!=null && acting) collect(c,p);
