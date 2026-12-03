@@ -483,8 +483,8 @@ public final class MainActivity extends Activity {
         if(choice) art.pickups(Story.option(game.beat(),0),Story.option(game.beat(),1));
         if (start && step==6 && game.has("speaker")) art.focusOn("pillarCover");
         if (intro && route.equals("office")) art.focusOn("officeThreshold");
-        if (start && panel == 4 && !choice) art.enterKiosk(game.has("ran"));
-        art.resumeStage(game.state.optJSONObject("staging"));
+        art.resumeStage(previous);
+        if (start && panel == 4 && !choice) art.enterKiosk();
         if (choice && game.has("memoryExit") && game.memoryBeat() != null) {
             showIllustration(R.drawable.ending_exit_memory, "셔터 바깥에서 민서에게 손을 내민 도윤");
         }
