@@ -78,6 +78,12 @@ public final class CheckStage {
                 "head crosses right kiosk lintel");
         require(FloorPlan.of(30).second.endX<380 && FloorPlan.of(30).second.endY>=202,
                 "resting on the speaker corridor door");
+        FloorPlan glassHall=FloorPlan.of(4);
+        for (FloorPlan.Exit exit : new FloorPlan.Exit[]{glassHall.first,glassHall.second}) {
+            // Foot line of the painted partition runs from (184,249) to (342,151).
+            for (int[] point : new int[][]{{glassHall.x,glassHall.y},{exit.turnX,exit.turnY},{exit.endX,exit.endY}})
+                require(point[1]>249-(point[0]-184)*98/158f+5,"path crosses the glass partition");
+        }
         FloorPlan gates=FloorPlan.of(25);
         for (FloorPlan.Exit e : new FloorPlan.Exit[]{gates.first,gates.second}) {
             float t=(174-e.turnY)/(float)(e.endY-e.turnY);

@@ -139,7 +139,7 @@ def reach_shutter(right_path=False, inspect_train=False):
     return upper
 
 
-adb("install", "-r", "AfterLastTrain-0.11.1.apk")
+adb("install", "-r", "AfterLastTrain-0.11.2.apk")
 adb("install","-r","app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")
 engine = adb("shell","am","instrument","-w","-r","com.powerfulhimchan.escape.test/com.powerfulhimchan.escape.SceneChecks").decode()
 assert "INSTRUMENTATION_CODE: -1" in engine and "11 memories" in engine, engine
@@ -244,7 +244,16 @@ at(1, 0, 3)
 tap("발소리가 지나가면 조용히 계단을 오른다")
 find("계속")
 capture("SpeakerUpperLanding")
-at(1, 0, 6)
+at(1, 0, 5)
+tap("3번 기둥 왼쪽으로 돌아 길을 살핀다")
+find("기둥 뒤의 계단")
+tap("계속")
+find("난간 곁에서")
+tap("난간 옆에서 발소리가 지나가길 기다린다")
+find("층계참의 갈림길")
+tap("계속")
+find("역무실 문을 열고 들어간다")
+at(1, 0, 6, flags={"speaker": True})
 tap("기둥 뒤에서 상대가 지나가길 기다린다")
 find("계속")
 capture("PillarWaiting")
@@ -322,6 +331,24 @@ assert "사진 속 손잡이" in passage, passage
 at(2, 0, 9)
 assert "사진 속 손잡이" not in visible_text()
 
+at(2, 0, 8)
+tap("인터폰이 어디 있는지 확인한다")
+find("계속")
+assert "탁상등이 한 번 깜빡였다" in visible_text()
+tap("계속")
+find("다시 승강장, 00:11")
+tap("계속")
+tap("책상 끝에 펼쳐진 일지를 읽는다")
+find("기록에 남은 여섯 분")
+assert "역 폐쇄" in visible_text()
+
+at(3, 0, 10)
+tap("통로 끝으로 가서 민서와 만난다")
+find("통로 끝에서 만난 민서")
+capture("MeetingLanding")
+tap("계속")
+find("유리 앞의 거리")
+
 # Both tag actions must record their own choice and remain reachable on the same save.
 def action_frame(act, branch, step, label, name, delay, button=None):
     at(act, branch, step)
@@ -334,8 +361,8 @@ def action_frame(act, branch, step, label, name, delay, button=None):
     chosen = await_state(lambda state: state["step"] == step+1)
     assert chosen["log"][-1]["label"] == label, chosen
 
-action_frame(2,0,5,"기둥 번호와 돌아갈 길을 한 장에 찍는다","TagSketch",.67)
-action_frame(2,0,5,"방송이 시작될 때 벽시계를 찍는다","TagTime",.67)
+action_frame(2,0,5,"문밖의 모퉁이와 기둥 번호를 찍는다","TagSketch",.67)
+action_frame(2,0,5,"돌아서서 방송이 시작된 시각을 찍는다","TagTime",.67)
 action_frame(1,0,2,"매점 옆 통로로 가서 안내도를 줍는다","FloorMap",1.01)
 action_frame(2,0,1,"안내도를 들고 간다","DeskMap",1.01,upper)
 
@@ -388,6 +415,6 @@ tap("다음 방송 · 방송이 켜지기 전")
 for heading in ["멈춰 선 막차","막차가 떠난 승강장","빈 창구"]:
     find(heading)
     tap("계속")
-tap("호출기로 남은 사람에게 신호를 보낸다")
+tap("인터폰으로 남은 사람에게 신호를 보낸다")
 remembered = await_state(lambda s: s["page"] == "link" and s["step"] == 1)
 assert remembered["flags"]["code"] and remembered["flags"]["signal"]

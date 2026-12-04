@@ -454,7 +454,7 @@ public final class MainActivity extends Activity {
             else if (step == 2) panel = 4;
             else if (step == 3) panel = 5;
             else if (step == 5) panel = 6;
-            else if (step == 6) panel = game.has("speaker") ? 6 : 5;
+            else if (step == 6) panel = game.has("speaker") ? 6 : 10;
             else if (step == 7) panel = 3;
         }
         if (scene == 8 && (route.equals("oldstairs") || route.equals("climb"))) {
@@ -463,7 +463,7 @@ public final class MainActivity extends Activity {
             else if (route.equals("climb") && intro || step == 2 && !choice) panel = 7;
         }
         if (route.equals("correct") && intro) closeUp = true;
-        boolean cup=route.equals("office") && scene==2;
+        boolean cup=scene==2 && (route.equals("office") || route.equals("voice") || route.equals("records") && intro);
         boolean farMinseo=route.equals("voice") && step==1 && choice;
         JSONObject previous=game.state.optJSONObject("staging");
         if(previous!=null && panel<0 && previous.optInt("view",-1)==scene+12) closeUp=true;
@@ -473,16 +473,19 @@ public final class MainActivity extends Activity {
         art.stage(start && intro, route.equals("train") && intro,
                 (currentAct < 4 || route.equals("rider")) && scene == 0, timed, timedShutter, panel == 3 || scene == 2, panel,
                 route.equals("trainBoth") || route.equals("dawn"));
-        art.storyDetails(cup, cup && game.has("cupMeasured") && step<9,
-                cup && choice && step==2, farMinseo || scene==4 && (route.equals("handover") || route.equals("glass") || route.equals("keep") || route.equals("sync")));
+        art.storyDetails(cup, cup && route.equals("office") && game.has("cupMeasured") && step<9,
+                cup && route.equals("office") && choice && step==2, farMinseo || scene==4 && (route.equals("handover") || route.equals("glass") || route.equals("keep") || route.equals("sync")));
         boolean hallDoor = route.equals("hall") && step <= 1 && (choice || intro);
         boolean resetRoute=route.equals("hall") || route.equals("office");
         boolean board="board".equals(game.page());
         art.storyTransition(hallDoor, step==0,
-                resetRoute && step==2 && linkView!=null, board);
+                resetRoute && (step==2 || route.equals("office") && step==9) && linkView!=null, board);
         if(choice) art.pickups(Story.option(game.beat(),0),Story.option(game.beat(),1));
         if (start && step==6 && game.has("speaker")) art.focusOn("pillarCover");
         if (intro && route.equals("office")) art.focusOn("officeThreshold");
+        if (route.equals("office") && choice && step==5) art.focusOn("officeDoorway");
+        if (route.equals("voice") && scene==2 && (step==0 || step==2))
+            art.focusOn("intercom");
         art.resumeStage(previous);
         if (start && panel == 4 && !choice) art.enterKiosk();
         if (choice && game.has("memoryExit") && game.memoryBeat() != null) {
@@ -553,11 +556,13 @@ public final class MainActivity extends Activity {
             if (game.has("poweredRadio") || game.has("poweredLamp")) {
                 text = "건전지를 넣은 장비의 신호를 확인할 수 있다. 다른 장비 대신 통로에 남은 표시를 살펴볼 수도 있다.";
             } else if (!game.has("battery")) {
-                text = "남은 건전지가 없다. 고정 호출기의 위치를 확인하거나 비상등이 비추는 방향을 기억할 수 있다.";
+                text = "남은 건전지가 없다. 인터폰의 위치를 확인하거나 비상등이 비추는 방향을 기억할 수 있다.";
             }
         }
-        if ("power".equals(beat.optString("mode"))) {
-            text += " 호출기와 비상등은 갈라지는 통로 양쪽에 있다. 문이 열리는 동안 한쪽으로만 건널 수 있다.";
+        if ("power".equals(beat.optString("mode")) && beat.optInt("setting")==2) {
+            text+=" 책상 위에는 인터폰이 있고, 문밖에는 비상등이 켜져 있다.";
+        } else if ("power".equals(beat.optString("mode"))) {
+            text += " 인터폰과 비상등은 갈라지는 통로 양쪽에 있다. 문이 열리는 동안 한쪽으로만 건널 수 있다.";
         }
         showText(phase, beat.optString("title"), withLast(text), details);
         bind(left, game.choiceLabel(0), () -> select(0));
@@ -575,6 +580,18 @@ public final class MainActivity extends Activity {
     }
 
     private void continueScene() {
+        if (moving) return;
+        JSONObject shot=game.currentShot();
+        if (shot!=null && "powerFlicker".equals(shot.optString("focus"))) {
+            moving=true;
+            left.setEnabled(false);
+            rewind.setEnabled(false);
+            art.play("lightsOut","hold","hold");
+            handler.postDelayed(() -> { moving=false; advanceScene(); },art.actionDuration()+30);
+        } else advanceScene();
+    }
+
+    private void advanceScene() {
         Game.put(game.state,"staging",art.staging());
         game.continueScene();
         if ("ending".equals(game.page())) archiveEnding(game.endingRecord());
