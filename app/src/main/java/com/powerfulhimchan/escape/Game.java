@@ -26,8 +26,21 @@ final class Game {
             previousChoices = debugRewind ? root.optJSONArray("previousChoices") : null;
             if (debugRewind && previousChoices == null) previousChoices = new JSONArray();
             if (!root.has("sceneVersion")) restoreGateResult();
+            if (root.optInt("sceneVersion")<2) restoreOfficePowerShot();
         } catch (JSONException | RuntimeException invalidSave) {
             restart();
+        }
+    }
+
+    private static final String POWER_WARNING="책상 위 탁상등이 한 번 깜빡였다. 방송 장비의 주황빛도 서서히 흐려졌다.";
+
+    private void restoreOfficePowerShot() {
+        if (act()!=2 || step()!=9 || !"office".equals(chapter().optString("key"))) return;
+        JSONObject shot=currentShot();
+        if (shot!=null && "남은 전원".equals(shot.optString("title")) && shot.optString("focus").isEmpty()) {
+            put(shot,"focus","powerFlicker");
+            String text=shot.optString("text").replace("고정 호출기의 위치","인터폰의 위치");
+            put(shot,"text",text+"\n\n"+POWER_WARNING);
         }
     }
 
@@ -85,7 +98,7 @@ final class Game {
 
     String serialize() {
         JSONObject root = new JSONObject();
-        put(root,"sceneVersion",1);
+        put(root,"sceneVersion",2);
         put(root, "state", state);
         put(root, "checkpoints", checkpoints);
         if (debugRewind) put(root, "previousChoices", previousChoices);
@@ -120,7 +133,10 @@ final class Game {
 
     JSONObject beat() {
         JSONObject memory = memoryBeat();
-        return memory != null ? memory : Story.beat(chapter(), step());
+        if (memory!=null) return memory;
+        JSONObject beat=Story.beat(chapter(),step());
+        if (beat.has("stairs") && !has("speaker")) return beat.optJSONObject("stairs");
+        return beat;
     }
     String last() { return state.optString("last"); }
     boolean has(String key) { return state.optJSONObject("flags").optBoolean(key); }
@@ -190,7 +206,7 @@ final class Game {
             return "건전지를 무전기에 넣고 호출을 받는다";
         if ("power".equals(beat.optString("mode"))) {
             if (index == 0 && (!has("radio") || !ownsBattery())) {
-                return has("poweredRadio") ? "무전기의 신호를 확인한다" : "고정 호출기의 위치를 확인한다";
+                return has("poweredRadio") ? "무전기의 신호를 확인한다" : "인터폰이 어디 있는지 확인한다";
             }
             if (index == 1 && (!has("lamp") || !ownsBattery())) {
                 return has("poweredLamp") ? "손전등으로 모퉁이를 비춘다" : "비상등 아래에서 방향을 기억한다";
@@ -288,7 +304,7 @@ final class Game {
             } else {
                 effects = "signal";
                 aftermath = has("poweredRadio") ? "작은 표시등이 깜박인다. 도윤은 같은 신호를 알아볼 수 있다."
-                        : "고정 호출기의 위치를 기억해 두었다.";
+                        : "인터폰의 위치를 기억해 두었다.";
             }
         } else if ("powerLamp".equals(effects)) {
             if (has("lamp") && ownsBattery()) {
@@ -299,6 +315,8 @@ final class Game {
                         : "비상등 아래에서 다음 모퉁이에 이르는 방향을 기억했다.";
             }
         }
+        if ("powerFlicker".equals(beat.optString("resultFocus")))
+            aftermath+="\n\n"+POWER_WARNING;
         if(option!=null && option.has("pickup")) {
             JSONObject origin=copy(option.optJSONObject("pickup"));
             String item=origin.optString("item");

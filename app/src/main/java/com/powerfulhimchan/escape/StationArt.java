@@ -43,7 +43,9 @@ final class StationArt extends View {
         JSONObject data=option.optJSONObject("pickup");
         return data==null?null:new InteractionArt.Pickup(data);
     }
+    private boolean photoFacesDoor;
     void choosePickup(int index) {
+        photoFacesDoor=index==0;
         selected=index<0?null:choices[panel==2 ? 0 : index];
     }
     private String action = "hold";
@@ -235,6 +237,7 @@ final class StationArt extends View {
     int actionDuration() {
         if (panel==2 && selected!=null) return 2450;
         if (action.equals("enterOffice") || action.equals("speakerStairs")) return 3000;
+        if (action.equals("lightsOut")) return 430;
         if (counterChoice) return 1750;
         if (selected!=null) return 1650;
         return panel==10 || panel==3 && action.equals("runLeft") ? 1900 : ACTION_MS;
@@ -470,6 +473,20 @@ final class StationArt extends View {
         signs.pillarAndSpeaker(c);
     }
 
+    private final Path officeInteriorOpening=polygon(187,48,229,37,229,147,187,163);
+    private void openOfficeDoor(Canvas c) {
+        c.save();
+        c.clipPath(officeInteriorOpening);
+        // Seen from the office, the doorway frames the numbered pillar in the corridor.
+        bitmap(c,landings,182,274,144,199,175,36,67,128);
+        paint.setColor(0xff39322d);
+        c.drawRect(201,78,212,88,paint);
+        paint.setColor(0xffdfc798);
+        paint.setTextSize(9);
+        c.drawText("3",203,86,paint);
+        c.restore();
+    }
+
     private final Path junctionDoor=polygon(392,98,434,113,434,191,392,176);
 
     private void officeEntry(Canvas c,float p) {
@@ -655,7 +672,7 @@ final class StationArt extends View {
     }
 
     static boolean travels(String motion) {
-        return motion.equals("speakerStairs") || motion.equals("enterOffice") || motion.startsWith("run") || motion.startsWith("away") || motion.equals("ascend")
+        return motion.equals("waitThenAscend") || motion.equals("speakerStairs") || motion.equals("enterOffice") || motion.startsWith("run") || motion.startsWith("away") || motion.equals("ascend")
                 || motion.equals("descend") || motion.equals("disembark") || motion.equals("backstep")
                 || motion.equals("left") || motion.equals("right");
     }
@@ -676,7 +693,7 @@ final class StationArt extends View {
     }
 
     private FloorPlan.Exit exitFor(FloorPlan floor,String cue,boolean trainPass) {
-        boolean first = cue.endsWith("Left") || cue.equals("left") || cue.equals("ascend");
+        boolean first = cue.endsWith("Left") || cue.equals("left") || cue.equals("ascend") || cue.equals("waitThenAscend");
         // A single doorway serves both choices at the street and train thresholds.
         if ((setting==7 && close || setting==11) && panel < 0) first = setting==11 && !close;
         if (setting==6 && (trainPass || cue.equals("disembark") || cue.equals("awayLeft"))) first=true;
@@ -930,6 +947,7 @@ final class StationArt extends View {
         room(c);
         if (panel==0) bitmap(c,emptyBooth,412,153,377,309,237,77,37,36);
         if (panel==6) junctionFixtures(c);
+        if (shotFocus.equals("officeDoorway")) openOfficeDoor(c);
         if (record) signs.gateRecord(c,elapsed);
         if (shotFocus.equals("shutterClosed")) shutter(c,1);
         if (departing) signs.distantLamp(c);
@@ -1024,7 +1042,17 @@ final class StationArt extends View {
         String pose="hold";
         boolean left=orientation(0);
         int stair=0;
-        if (shotFocus.equals("stairTop")) {
+        if (shotFocus.equals("officeDoorway") || shotFocus.equals("intercom")) {
+            boolean doorway=shotFocus.equals("officeDoorway");
+            float targetX=doorway?242:326, targetY=doorway?173:190;
+            float t=acting?1:interval(elapsed,0,650);
+            left=doorway;
+            if (!acting && t<1 && Math.hypot(targetX-x,targetY-y)>2) {
+                pose="walk"; walk=t*1.4f; left=targetX<x;
+            }
+            x=mix(x,targetX,t); y=mix(y,targetY,t);
+            if (acting && doorway) left=photoFacesDoor;
+        } else if (shotFocus.equals("stairTop")) {
             x=floor.first.endX; y=floor.first.endY; left=true;
         } else if (shotFocus.equals("officeThreshold")) {
             x=204; y=168;
@@ -1073,7 +1101,7 @@ final class StationArt extends View {
             } else if(travel) {
                 boolean direct=exit.onLastLeg(x,y);
                 float turnX=direct?x:exit.turnX, turnY=direct?y:exit.turnY;
-                float t=ease(unit(travelTime/(fixture ? .74f : 1f)));
+                float t=action.equals("waitThenAscend") ? interval(p,.48f,1) : ease(unit(travelTime/(fixture ? .74f : 1f)));
                 float length1=(float)Math.hypot(turnX-x,turnY-y);
                 float length2=(float)Math.hypot(exit.endX-turnX,exit.endY-turnY);
                 float corner=length1/Math.max(.001f,length1+length2);
@@ -1095,7 +1123,7 @@ final class StationArt extends View {
                 if (fixture && p>=.74f) { pose=action; walk=unit((p-.74f)/.26f); }
                 else if (action.equals("backstep")) pose="backstep";
                 else if (action.startsWith("run")) pose=action;
-                else pose=by<ay-7?"awayRight":"walk";
+                else pose=t==0?"hold":by<ay-7?"awayRight":"walk";
             } else if(action.equals("pace")) {
                 float out=p<.5f?2*p:2*(1-p);
                 x=mix(floor.x,floor.second.turnX,ease(out)*.42f);
@@ -1117,7 +1145,10 @@ final class StationArt extends View {
             x=mix(floor.x,119,t); y=mix(floor.y,203,t); left=true;
             pose=p<.62f?"walk":"cup"; walk=p<.62f?1.5f*t:unit((p-.62f)/.38f);
         }
-        if(minseo && !acrossGlass) companion(c,1,setting==5?172:309,acting,minseoAction,travelTime,trainPass);
+        if (shotFocus.equals("meetingLanding")) {
+            x=242; y=212; left=true;
+            person(c,1,205,207,floor.heightAt(207)*.94f,"hold",0,false);
+        } else if(minseo && !acrossGlass) companion(c,1,setting==5?172:309,acting,minseoAction,travelTime,trainPass);
         if(jian) companion(c,2,164,acting,jianAction,travelTime,trainPass);
         if(lamp && setting==5){c.save();c.translate(x,y);paint.setColor(0x58ffe1a1);c.drawPath(beam,paint);c.restore();}
         if (hero && selected!=null && acting && panel==2) supplyAction(c,p);
@@ -1140,11 +1171,22 @@ final class StationArt extends View {
             if (atShutter) shutter(c,door);
             else if (setting==6 || setting==7 || setting==11) timedFixture(c,door);
         }
+        if (shotFocus.equals("powerFlicker")) {
+            float flicker=interval(elapsed,140,280)*(1-interval(elapsed,300,420));
+            float dim=.40f*interval(elapsed,550,1150)+.37f*flicker;
+            if (acting && action.equals("lightsOut")) dim=mix(.40f,1,ease(p));
+            paint.setColor(((int)(dim*155))<<24);
+            c.drawOval(101,125,124,146,paint);
+            c.drawRect(383,69,406,93,paint);
+            c.drawRect(411,77,435,100,paint);
+            c.drawColor(((int)(dim*255))<<24);
+        }
         boolean blackout=shotFocus.equals("blackout");
         if (blackout) c.drawColor(((int)(232*interval(elapsed,900,1650)))<<24);
         if (afterReset) c.drawColor(((int)(255*(1-interval(elapsed,0,490))))<<24);
         c.restore();
-        if ((shotFocus.equals("returnToPillar") && elapsed<1510) || (blackout && elapsed<1650) || (record && elapsed<5500) || (acting && p<1) || afterReset && elapsed<490 || compareCup && elapsed<680 || enteringKiosk && elapsed<860 || timing || (departing && elapsed<4100) || (arriving && elapsed<2900))
+        if (((shotFocus.equals("intercom") || shotFocus.equals("officeDoorway")) && elapsed<650) ||
+                (shotFocus.equals("powerFlicker") && elapsed<1150) || (shotFocus.equals("returnToPillar") && elapsed<1510) || (blackout && elapsed<1650) || (record && elapsed<5500) || (acting && p<1) || afterReset && elapsed<490 || compareCup && elapsed<680 || enteringKiosk && elapsed<860 || timing || (departing && elapsed<4100) || (arriving && elapsed<2900))
             postInvalidateOnAnimation();
         else if(close && setting==9) postInvalidateDelayed(80);
         else if(callLight || atShutter || close && (setting==2 || setting==5)) postInvalidateDelayed(420);
